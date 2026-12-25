@@ -1,0 +1,6 @@
+{
+  "name": "TypeCraft IME",
+  "description": "Production-ready native Android mechanical and vintage typewriter keyboard (Kotlin, Jetpack Compose, SoundPool, VibrationEffect) with an interactive browser studio and full project exporter.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

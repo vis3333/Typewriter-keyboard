@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Bevel Shadow -->
+    <path
+        android:fillColor="#9A9180"
+        android:pathData="M30,36h48a8,8 0 0 1 8,8v30a8,8 0 0 1 -8,8h-48a8,8 0 0 1 -8,-8v-30a8,8 0 0 1 8,-8z" />
+    <!-- Ivory Keycap Face -->
+    <path
+        android:fillColor="#F6F2E8"
+        android:pathData="M30,30h48a8,8 0 0 1 8,8v28a8,8 0 0 1 -8,8h-48a8,8 0 0 1 -8,-8v-28a8,8 0 0 1 8,-8z" />
+    <!-- Typebar 'T' Legend -->
+    <path
+        android:fillColor="#221F1A"
+        android:pathData="M42,42h24v6h-9v16h-6v-16h-9z" />
+</vector>

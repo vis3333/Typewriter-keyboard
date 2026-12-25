@@ -1,0 +1,63 @@
+package com.typecraft.ime.ui.companion
+
+import android.app.Application
+import android.content.Context
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.typecraft.ime.TypeCraftApp
+import com.typecraft.ime.data.KeyboardSettings
+import com.typecraft.ime.data.SoundProfile
+import com.typecraft.ime.data.ThemeId
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class ImeSetupStatus(
+    val isEnabled: Boolean = false,
+    val isSelected: Boolean = false,
+)
+
+class CompanionViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefsRepo = (application as TypeCraftApp).preferencesRepository
+
+    val settings: StateFlow<KeyboardSettings> = prefsRepo.settingsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = KeyboardSettings(),
+    )
+
+    private val _imeStatus = MutableStateFlow(ImeSetupStatus())
+    val imeStatus: StateFlow<ImeSetupStatus> = _imeStatus.asStateFlow()
+
+    init {
+        refreshImeStatus()
+    }
+
+    fun refreshImeStatus() {
+        val app = getApplication<Application>()
+        val imm = app.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        val pkg = app.packageName
+        val enabled = imm.enabledInputMethodList.any { it.packageName == pkg }
+        val defaultIme = Settings.Secure.getString(
+            app.contentResolver,
+            Settings.Secure.DEFAULT_INPUT_METHOD,
+        ).orEmpty()
+        val selected = defaultIme.startsWith("$pkg/")
+        _imeStatus.value = ImeSetupStatus(isEnabled = enabled, isSelected = selected)
+    }
+
+    fun setTheme(themeId: ThemeId) = viewModelScope.launch { prefsRepo.setTheme(themeId) }
+    fun setSoundProfile(profile: SoundProfile) = viewModelScope.launch { prefsRepo.setSoundProfile(profile) }
+    fun setSoundEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setSoundEnabled(enabled) }
+    fun setVolume(volume: Float) = viewModelScope.launch { prefsRepo.setVolume(volume) }
+    fun setHapticEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setHapticEnabled(enabled) }
+    fun setHapticStrength(strength: Float) = viewModelScope.launch { prefsRepo.setHapticStrength(strength) }
+    fun setKeyHeightDp(heightDp: Int) = viewModelScope.launch { prefsRepo.setKeyHeightDp(heightDp) }
+    fun setShowKeyPopup(show: Boolean) = viewModelScope.launch { prefsRepo.setShowKeyPopup(show) }
+}

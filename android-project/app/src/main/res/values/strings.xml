@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">TypeCraft IME</string>
+    <string name="ime_name">TypeCraft Mechanical Keyboard</string>
+    <string name="subtype_en_us">English (US) · Mechanical</string>
+</resources>
