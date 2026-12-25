@@ -59,6 +59,7 @@ export interface KeyboardSettingsState {
   keyHeightPx: number;
   layoutVariant: KeyboardLayoutVariant;
   displayMode: KeyboardDisplayMode;
+  toolbarCollapsed: boolean;
 }
 
 interface SettingsPanelProps {
@@ -95,6 +96,7 @@ export function KeyboardSettingsPanel({
     { key: 'cursorScrubEnabled', label: 'Spacebar Scrubbing' },
     { key: 'incognitoMode', label: 'Incognito Mode' },
     { key: 'highContrast', label: 'High Contrast' },
+    { key: 'toolbarCollapsed', label: 'Collapse Toolbar' },
   ];
 
   return (

@@ -1,5 +1,12 @@
 package com.typecraft.ime.ui.keyboard
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,8 +15,11 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,31 +33,29 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.KeyboardCapslock
-import androidx.compose.material.icons.filled.OpenWith
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -62,6 +70,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,9 +96,15 @@ fun TypeCraftKeyboardView(
     shiftMode: ShiftMode,
     enterActionType: EnterActionType,
     wpm: Int,
+    predictions: List<String> = emptyList(),
     clipboardItems: List<ClipboardEntry>,
     onKeyFeedback: (KeyAudioKind) -> Unit,
     onCommitText: (String) -> Unit,
+    onPredictionSelected: (String) -> Unit = {},
+    onTogglePredictions: () -> Unit = {},
+    onToggleToolbarCollapsed: () -> Unit = {},
+    onCycleSoundProfile: () -> Unit = {},
+    onOpenAppSettings: () -> Unit = {},
     onShiftTap: () -> Unit,
     onBackspacePress: () -> Unit,
     onStartContinuousBackspace: () -> Unit,
@@ -151,119 +166,233 @@ fun TypeCraftKeyboardView(
                 .fillMaxWidth(widthFraction)
                 .background(theme.deckBg),
         ) {
-            // Hybrid Utility Toolbar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .background(theme.toolbarBg)
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            // Collapsible 10.dp Drag-Handle Pill (shown when toolbar is hidden)
+            AnimatedVisibility(
+                visible = settings.toolbarCollapsed,
+                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .background(theme.toolbarBg)
+                        .clickable { onToggleToolbarCollapsed() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(42.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(theme.toolbarMuted.copy(alpha = 0.55f)),
+                    )
+                }
+            }
+
+            // Sleek 42.dp Top Utility Bar with Live Predictions & Instant Toggle
+            AnimatedVisibility(
+                visible = !settings.toolbarCollapsed,
+                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .background(theme.toolbarBg)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Far Left: Hide / Collapse Toolbar button
                     IconButton(
-                        onClick = { drawer = if (drawer == ToolbarDrawer.THEMES) ToolbarDrawer.NONE else ToolbarDrawer.THEMES },
-                        modifier = Modifier.size(36.dp),
+                        onClick = onToggleToolbarCollapsed,
+                        modifier = Modifier.size(34.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Palette,
-                            contentDescription = "Themes",
-                            tint = if (drawer == ToolbarDrawer.THEMES) theme.accentFace else theme.toolbarText,
-                            modifier = Modifier.size(18.dp),
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Hide toolbar",
+                            tint = theme.toolbarMuted,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                    if (settings.emojiButtonEnabled) {
-                        IconButton(
-                            onClick = { drawer = if (drawer == ToolbarDrawer.EMOJI) ToolbarDrawer.NONE else ToolbarDrawer.EMOJI },
-                            modifier = Modifier.size(36.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.EmojiEmotions,
-                                contentDescription = "Emoji & Kaomoji",
-                                tint = if (drawer == ToolbarDrawer.EMOJI) theme.accentFace else theme.toolbarText,
-                                modifier = Modifier.size(18.dp),
-                            )
+
+                    // Center: Live 3-slot Predictions OR Quick-Utility Buttons
+                    AnimatedContent(
+                        targetState = settings.showSuggestions,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        modifier = Modifier.weight(1f),
+                        label = "toolbarCenterMode",
+                    ) { predictionsEnabled ->
+                        if (predictionsEnabled) {
+                            if (settings.incognitoMode) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().height(34.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "Incognito · Predictions paused",
+                                        color = theme.toolbarMuted,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            } else if (predictions.isEmpty()) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().height(34.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "Start typing for predictions",
+                                        color = theme.toolbarMuted,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(34.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    predictions.take(3).forEachIndexed { index, candidate ->
+                                        val isPrimary = index == 1 || predictions.size == 1
+                                        if (index > 0) {
+                                            VerticalDivider(
+                                                modifier = Modifier
+                                                    .fillMaxHeight(0.55f)
+                                                    .width(1.dp),
+                                                color = theme.deckBorder.copy(alpha = 0.7f),
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { onPredictionSelected(candidate) }
+                                                .padding(horizontal = 6.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = candidate,
+                                                color = if (isPrimary) theme.accentFace else theme.toolbarText,
+                                                fontSize = if (isPrimary) 13.sp else 12.sp,
+                                                fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Normal,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            // Predictions OFF -> Quick-utility controls
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                // Sound Profile Switcher
+                                IconButton(
+                                    onClick = onCycleSoundProfile,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (settings.soundEnabled) {
+                                            Icons.Rounded.GraphicEq
+                                        } else {
+                                            Icons.Rounded.VolumeOff
+                                        },
+                                        contentDescription = "Cycle sound profile",
+                                        tint = if (settings.soundEnabled) theme.toolbarText else theme.toolbarMuted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+
+                                // Theme Switcher
+                                IconButton(
+                                    onClick = {
+                                        drawer = if (drawer == ToolbarDrawer.THEMES) ToolbarDrawer.NONE else ToolbarDrawer.THEMES
+                                    },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Palette,
+                                        contentDescription = "Themes",
+                                        tint = if (drawer == ToolbarDrawer.THEMES) theme.accentFace else theme.toolbarText,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+
+                                // Clipboard / Emoji Shortcut
+                                IconButton(
+                                    onClick = {
+                                        drawer = if (drawer == ToolbarDrawer.CLIPBOARD) ToolbarDrawer.NONE else ToolbarDrawer.CLIPBOARD
+                                    },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentPaste,
+                                        contentDescription = "Clipboard",
+                                        tint = if (drawer == ToolbarDrawer.CLIPBOARD) theme.accentFace else theme.toolbarText,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+
+                                if (settings.emojiButtonEnabled) {
+                                    IconButton(
+                                        onClick = {
+                                            drawer = if (drawer == ToolbarDrawer.EMOJI) ToolbarDrawer.NONE else ToolbarDrawer.EMOJI
+                                        },
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.EmojiEmotions,
+                                            contentDescription = "Emoji & Kaomoji",
+                                            tint = if (drawer == ToolbarDrawer.EMOJI) theme.accentFace else theme.toolbarText,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+
+                                // App Settings Launcher
+                                IconButton(
+                                    onClick = onOpenAppSettings,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Settings,
+                                        contentDescription = "App settings",
+                                        tint = theme.toolbarText,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
                         }
                     }
+
+                    // Far Right: Dedicated Auto-Prediction On/Off Toggle
                     IconButton(
-                        onClick = { drawer = if (drawer == ToolbarDrawer.CLIPBOARD) ToolbarDrawer.NONE else ToolbarDrawer.CLIPBOARD },
-                        modifier = Modifier.size(36.dp),
+                        onClick = onTogglePredictions,
+                        modifier = Modifier.size(34.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Default.ContentPaste,
-                            contentDescription = "Clipboard manager",
-                            tint = if (drawer == ToolbarDrawer.CLIPBOARD) theme.accentFace else theme.toolbarText,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { drawer = if (drawer == ToolbarDrawer.ASSIST) ToolbarDrawer.NONE else ToolbarDrawer.ASSIST },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoFixHigh,
-                            contentDescription = "Writing Assist",
-                            tint = if (drawer == ToolbarDrawer.ASSIST) theme.accentFace else theme.toolbarText,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { drawer = if (drawer == ToolbarDrawer.EDIT) ToolbarDrawer.NONE else ToolbarDrawer.EDIT },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.OpenWith,
-                            contentDescription = "Text Editing Pad",
-                            tint = if (drawer == ToolbarDrawer.EDIT) theme.accentFace else theme.toolbarText,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            layout = if (layout == KeyboardLayout.NUMPAD) KeyboardLayout.QWERTY else KeyboardLayout.NUMPAD
-                        },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Calculate,
-                            contentDescription = "Numpad",
-                            tint = if (layout == KeyboardLayout.NUMPAD) theme.accentFace else theme.toolbarText,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { drawer = if (drawer == ToolbarDrawer.SETTINGS) ToolbarDrawer.NONE else ToolbarDrawer.SETTINGS },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Settings Mode",
-                            tint = if (drawer == ToolbarDrawer.SETTINGS) theme.accentFace else theme.toolbarText,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = onToggleMute,
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (settings.soundEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
-                            contentDescription = "Toggle key sounds",
-                            tint = if (settings.soundEnabled) theme.toolbarText else theme.toolbarMuted,
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = if (settings.showSuggestions) {
+                                "Turn off auto-predictions"
+                            } else {
+                                "Turn on auto-predictions"
+                            },
+                            tint = if (settings.showSuggestions) theme.accentFace else theme.toolbarMuted,
                             modifier = Modifier.size(18.dp),
                         )
                     }
                 }
-
-                Text(
-                    text = "$wpm WPM",
-                    color = theme.toolbarMuted,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(end = 6.dp),
-                )
             }
 
             HorizontalDivider(color = theme.deckBorder, thickness = 1.dp)

@@ -2,6 +2,7 @@ package com.typecraft.ime.ime
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
@@ -23,12 +24,15 @@ import com.typecraft.ime.TypeCraftApp
 import com.typecraft.ime.audio.KeyAudioKind
 import com.typecraft.ime.audio.MechanicalSoundEngine
 import com.typecraft.ime.data.KeyboardSettings
+import com.typecraft.ime.data.SoundProfile
 import com.typecraft.ime.data.ThemeId
 import com.typecraft.ime.haptics.HapticFeedbackManager
 import com.typecraft.ime.haptics.HapticKind
 import com.typecraft.ime.model.ClipboardEntry
 import com.typecraft.ime.model.EnterActionType
 import com.typecraft.ime.model.ShiftMode
+import com.typecraft.ime.nlp.PredictionEngine
+import com.typecraft.ime.ui.MainActivity
 import com.typecraft.ime.ui.keyboard.TypeCraftKeyboardView
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -42,11 +46,13 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
     private lateinit var clipboardManager: ClipboardManager
 
     private val prefsRepo by lazy { (application as TypeCraftApp).preferencesRepository }
+    private val predictionEngine = PredictionEngine()
 
     private var currentSettings by mutableStateOf(KeyboardSettings())
     private var enterActionType by mutableStateOf(EnterActionType.NEWLINE)
     private var shiftMode by mutableStateOf(ShiftMode.NORMAL)
     private var liveWpm by mutableIntStateOf(0)
+    private var predictions by mutableStateOf<List<String>>(emptyList())
 
     private val clipboardHistory = mutableStateListOf<ClipboardEntry>()
     private val keystrokeTimestamps = ArrayDeque<Long>()
@@ -70,8 +76,15 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
 
         lifecycleScope.launch {
             currentSettings = prefsRepo.settingsFlow.first()
+            refreshPredictions()
             prefsRepo.settingsFlow.collect { updated ->
+                val predictionPrefChanged =
+                    updated.showSuggestions != currentSettings.showSuggestions ||
+                        updated.incognitoMode != currentSettings.incognitoMode
                 currentSettings = updated
+                if (predictionPrefChanged) {
+                    refreshPredictions()
+                }
             }
         }
     }
@@ -91,9 +104,15 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     shiftMode = shiftMode,
                     enterActionType = enterActionType,
                     wpm = liveWpm,
+                    predictions = predictions,
                     clipboardItems = clipboardHistory,
                     onKeyFeedback = { audioKind -> triggerFeedback(audioKind) },
                     onCommitText = { text -> handleCommitText(text) },
+                    onPredictionSelected = { word -> handleSuggestionTap(word) },
+                    onTogglePredictions = { togglePredictions() },
+                    onToggleToolbarCollapsed = { toggleToolbarCollapsed() },
+                    onCycleSoundProfile = { cycleSoundProfile() },
+                    onOpenAppSettings = { openAppSettings() },
                     onShiftTap = { handleShiftTap() },
                     onBackspacePress = { deleteSingleCharacter() },
                     onStartContinuousBackspace = { startAcceleratingBackspace() },
@@ -141,6 +160,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
         super.onStartInputView(info, restarting)
         enterActionType = EnterActionType.fromEditorInfo(info)
         updateAutoCapitalization()
+        refreshPredictions()
     }
 
     override fun onUpdateSelection(
@@ -155,6 +175,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
         if (shiftMode != ShiftMode.CAPS_LOCK) {
             updateAutoCapitalization()
         }
+        refreshPredictions()
     }
 
     override fun onDestroy() {
@@ -188,6 +209,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
             shiftMode = ShiftMode.NORMAL
         }
         updateAutoCapitalization()
+        refreshPredictions()
     }
 
     private fun handleShiftTap() {
@@ -221,6 +243,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
         ic.commitText(" ", 1)
         recordKeystroke(1)
         updateAutoCapitalization()
+        refreshPredictions()
     }
 
     private fun deleteSingleCharacter() {
@@ -236,6 +259,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
             }
         }
         updateAutoCapitalization()
+        refreshPredictions()
     }
 
     private fun startAcceleratingBackspace() {
@@ -362,6 +386,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                 "layoutVariant" -> prefsRepo.setLayoutVariant(value as String)
                 "longPressDelayMs" -> prefsRepo.setLongPressDelayMs(value as Int)
                 "keyHeightDp" -> prefsRepo.setKeyHeightDp(value as Int)
+                "toolbarCollapsed" -> prefsRepo.setToolbarCollapsed(value as Boolean)
             }
         }
     }
@@ -393,5 +418,77 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
         lifecycleScope.launch {
             prefsRepo.setSoundEnabled(!currentSettings.soundEnabled)
         }
+    }
+
+    private fun refreshPredictions() {
+        if (!currentSettings.showSuggestions || currentSettings.incognitoMode) {
+            if (predictions.isNotEmpty()) {
+                predictions = emptyList()
+            }
+            return
+        }
+        val before = currentInputConnection?.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        predictions = predictionEngine.predict(before, maxResults = 3).suggestions
+    }
+
+    private fun handleSuggestionTap(word: String) {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        val activeLen = predictionEngine.activePrefixLength(before)
+
+        ic.beginBatchEdit()
+        if (activeLen > 0) {
+            ic.deleteSurroundingText(activeLen, 0)
+        }
+        ic.commitText("$word ", 1)
+        ic.endBatchEdit()
+
+        predictionEngine.recordWordUsage(word)
+        triggerFeedback(KeyAudioKind.LETTER)
+        recordKeystroke(word.length + 1)
+        if (shiftMode == ShiftMode.SINGLE) {
+            shiftMode = ShiftMode.NORMAL
+        }
+        updateAutoCapitalization()
+        refreshPredictions()
+    }
+
+    private fun togglePredictions() {
+        val next = !currentSettings.showSuggestions
+        currentSettings = currentSettings.copy(showSuggestions = next)
+        refreshPredictions()
+        lifecycleScope.launch {
+            prefsRepo.setShowSuggestions(next)
+        }
+    }
+
+    private fun toggleToolbarCollapsed() {
+        val next = !currentSettings.toolbarCollapsed
+        currentSettings = currentSettings.copy(toolbarCollapsed = next)
+        lifecycleScope.launch {
+            prefsRepo.setToolbarCollapsed(next)
+        }
+    }
+
+    private fun cycleSoundProfile() {
+        val profiles = SoundProfile.entries
+        val nextIndex = (profiles.indexOf(currentSettings.soundProfile) + 1) % profiles.size
+        val nextProfile = profiles[nextIndex]
+        val nextEnabled = nextProfile != SoundProfile.SILENT
+        currentSettings = currentSettings.copy(soundProfile = nextProfile, soundEnabled = nextEnabled)
+        if (nextEnabled) {
+            soundEngine.play(nextProfile, KeyAudioKind.LETTER, currentSettings.volume, enabled = true)
+        }
+        lifecycleScope.launch {
+            prefsRepo.setSoundProfile(nextProfile)
+            prefsRepo.setSoundEnabled(nextEnabled)
+        }
+    }
+
+    private fun openAppSettings() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        startActivity(intent)
     }
 }

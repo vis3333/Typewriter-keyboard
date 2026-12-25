@@ -56,6 +56,7 @@ data class KeyboardSettings(
     val spaceLongPressAction: String = "voice",
     val displayMode: String = "standard",
     val layoutVariant: String = "qwerty",
+    val toolbarCollapsed: Boolean = false,
 )
 
 class KeyboardPreferencesRepository(private val context: Context) {
@@ -86,6 +87,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
         val SPACE_LONG_PRESS_ACTION = stringPreferencesKey("space_long_press_action")
         val DISPLAY_MODE = stringPreferencesKey("display_mode")
         val LAYOUT_VARIANT = stringPreferencesKey("layout_variant")
+        val TOOLBAR_COLLAPSED = booleanPreferencesKey("toolbar_collapsed")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = context.keyboardDataStore.data.map { prefs ->
@@ -121,6 +123,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
             spaceLongPressAction = prefs[Keys.SPACE_LONG_PRESS_ACTION] ?: "voice",
             displayMode = prefs[Keys.DISPLAY_MODE] ?: "standard",
             layoutVariant = prefs[Keys.LAYOUT_VARIANT] ?: "qwerty",
+            toolbarCollapsed = prefs[Keys.TOOLBAR_COLLAPSED] ?: false,
         )
     }
 
@@ -225,5 +228,9 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
     suspend fun setLayoutVariant(layoutId: String) {
         context.keyboardDataStore.edit { it[Keys.LAYOUT_VARIANT] = layoutId }
+    }
+
+    suspend fun setToolbarCollapsed(collapsed: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.TOOLBAR_COLLAPSED] = collapsed }
     }
 }

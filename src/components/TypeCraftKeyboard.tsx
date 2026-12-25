@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Calculator,
   Check,
+  ChevronDown,
   ClipboardList,
   CornerDownLeft,
   Delete,
@@ -73,6 +74,7 @@ export interface TypeCraftKeyboardProps {
   allSkins: KeyboardThemeSpec[];
   onThemeChange: (id: string) => void;
   soundProfile: SwitchProfileId;
+  onCycleSoundProfile?: () => void;
   volume: number;
   hapticStrength: number;
   settings: KeyboardSettingsState;
@@ -143,6 +145,7 @@ export function TypeCraftKeyboard({
   allSkins,
   onThemeChange,
   soundProfile,
+  onCycleSoundProfile,
   volume,
   hapticStrength,
   settings,
@@ -236,6 +239,7 @@ export function TypeCraftKeyboard({
     keyHeightPx,
     layoutVariant,
     displayMode,
+    toolbarCollapsed,
   } = settings;
 
   // Smart auto-capitalization: triggers once per sentence boundary
@@ -265,6 +269,13 @@ export function TypeCraftKeyboard({
     if (!showSuggestions || incognitoMode) return [];
     return getWordSuggestions(currentText, cursorPos, personalDictionary, secondaryLang);
   }, [showSuggestions, incognitoMode, currentText, cursorPos, personalDictionary, secondaryLang]);
+
+  // Order 3-slot suggestions so center slot (index 1) is the primary / auto-commit candidate
+  const orderedSuggestions: SuggestionItem[] = useMemo(() => {
+    if (suggestions.length === 3) return [suggestions[1], suggestions[0], suggestions[2]];
+    if (suggestions.length === 2) return [suggestions[1], suggestions[0]];
+    return suggestions;
+  }, [suggestions]);
 
   const autoCorrectionCandidate = useMemo(
     () => (autoCorrect && !incognitoMode ? suggestions.find((s) => s.isCorrection)?.word ?? null : null),
@@ -731,163 +742,260 @@ export function TypeCraftKeyboard({
         </div>
       )}
 
-      {/* Hybrid Utility Toolbar */}
+      {/* Collapsible Top Utility Bar (42px expanded -> 10px minimalist drag-handle pill) */}
       <div
-        className="flex flex-wrap items-center justify-between gap-1 px-2 py-1.5 sm:px-3"
+        className="w-full overflow-hidden transition-[height,opacity] duration-200 ease-out"
         style={{
+          height: toolbarCollapsed ? '10px' : '42px',
           backgroundColor: theme.toolbarBg,
           borderBottom: `1px solid ${theme.toolbarBorder}`,
           color: theme.toolbarText,
         }}
       >
-        <div className="flex flex-wrap items-center gap-0.5 sm:gap-1">
-          <ToolbarBtn
-            active={drawerOpen === 'themes'}
-            theme={theme}
-            onClick={() => toggleDrawer('themes')}
-            ariaLabel={`Browse ${allSkins.length} skins`}
-            title="Skins"
-          >
-            <Palette className="h-3.5 w-3.5" strokeWidth={2} />
-            <span className="hidden lg:inline">{allSkins.length}</span>
-          </ToolbarBtn>
-
-          {emojiButtonEnabled && (
-            <ToolbarBtn
-              active={drawerOpen === 'emoji'}
-              theme={theme}
-              onClick={() => toggleDrawer('emoji')}
-              ariaLabel="Emoji, Kaomoji and Symbols panel"
-              title="Emoji / Kaomoji / Symbols"
-            >
-              <Smile className="h-4 w-4" strokeWidth={2} />
-            </ToolbarBtn>
-          )}
-
-          <ToolbarBtn
-            active={drawerOpen === 'clipboard'}
-            theme={theme}
-            onClick={() => toggleDrawer('clipboard')}
-            ariaLabel="Clipboard manager"
-            title="Pinned Clipboard"
-          >
-            <ClipboardList className="h-4 w-4" strokeWidth={2} />
-          </ToolbarBtn>
-
-          <ToolbarBtn
-            active={drawerOpen === 'assist'}
-            theme={theme}
-            onClick={() => toggleDrawer('assist')}
-            ariaLabel="Writing Assist"
-            title="Writing Assist (Proofread & Rewrite)"
-          >
-            <Wand2 className="h-4 w-4" strokeWidth={2} />
-          </ToolbarBtn>
-
-          <ToolbarBtn
-            active={drawerOpen === 'edit'}
-            theme={theme}
-            onClick={() => toggleDrawer('edit')}
-            ariaLabel="Text Editing Pad"
-            title="Text Editing Pad"
-          >
-            <Move className="h-3.5 w-3.5" strokeWidth={2} />
-          </ToolbarBtn>
-
-          <ToolbarBtn
-            active={mode === 'numpad'}
-            theme={theme}
-            onClick={() => {
-              playFeedback('space');
-              setMode((prev) => (prev === 'numpad' ? 'letters' : 'numpad'));
-            }}
-            ariaLabel="Toggle Numpad mode"
-            title="Numpad"
-          >
-            <Calculator className="h-3.5 w-3.5" strokeWidth={2} />
-          </ToolbarBtn>
-
-          <ToolbarBtn
-            active={drawerOpen === 'settings'}
-            theme={theme}
-            onClick={() => toggleDrawer('settings')}
-            ariaLabel="Open keyboard settings mode"
-            title="Settings Mode"
-          >
-            <Settings className="h-4 w-4" strokeWidth={2} />
-          </ToolbarBtn>
-
+        {toolbarCollapsed ? (
           <button
             type="button"
-            onClick={onUndo}
-            disabled={!canUndo}
-            aria-label="Undo"
-            title="Undo"
-            className="hidden h-8 w-7 items-center justify-center rounded-lg transition-opacity hover:opacity-80 disabled:opacity-30 cursor-pointer sm:flex"
-            style={{ color: theme.toolbarText }}
+            onClick={() => onUpdateSetting('toolbarCollapsed', false)}
+            aria-label="Expand top toolbar"
+            title="Expand toolbar"
+            className="flex h-[10px] w-full items-center justify-center cursor-pointer transition-opacity hover:opacity-80"
           >
-            <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
-          </button>
-
-          <button
-            type="button"
-            onClick={onRedo}
-            disabled={!canRedo}
-            aria-label="Redo"
-            title="Redo"
-            className="hidden h-8 w-7 items-center justify-center rounded-lg transition-opacity hover:opacity-80 disabled:opacity-30 cursor-pointer sm:flex"
-            style={{ color: theme.toolbarText }}
-          >
-            <Redo2 className="h-3.5 w-3.5" strokeWidth={2} />
-          </button>
-
-          <ToolbarBtn
-            active={false}
-            theme={theme}
-            onClick={() => onUpdateSetting('soundEnabled', !soundEnabled)}
-            ariaLabel={soundEnabled ? 'Mute key sounds' : 'Unmute key sounds'}
-            title={soundEnabled ? 'Mute' : 'Unmute'}
-          >
-            {soundEnabled ? (
-              <Volume2 className="h-3.5 w-3.5" strokeWidth={2} />
-            ) : (
-              <VolumeX className="h-3.5 w-3.5 opacity-55" strokeWidth={2} />
-            )}
-          </ToolbarBtn>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {incognitoMode && (
             <span
-              className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap"
-              style={{ color: theme.accentFace }}
-            >
-              <EyeOff className="h-3 w-3" />
-              <span className="hidden sm:inline">Incognito</span>
-            </span>
-          )}
-
-          <button
-            type="button"
-            onClick={toggleVoiceDictation}
-            aria-label={isListening ? 'Stop voice dictation' : 'Start smart voice dictation'}
-            className="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            style={{
-              backgroundColor: isListening ? '#DC2626' : theme.accentFace,
-              color: isListening ? '#FFFFFF' : theme.accentText,
-            }}
-          >
-            {isListening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-            <span>{isListening ? 'Stop' : whisperMode ? 'Whisper' : 'Dictate'}</span>
+              className="h-1 w-10 rounded-full"
+              style={{ backgroundColor: theme.toolbarMuted, opacity: 0.55 }}
+            />
           </button>
+        ) : (
+          <div className="flex h-[42px] w-full items-center gap-1 px-1.5 sm:px-2">
+            {/* Far Left: Hide / Collapse Toolbar Toggle */}
+            <button
+              type="button"
+              onClick={() => onUpdateSetting('toolbarCollapsed', true)}
+              aria-label="Hide toolbar"
+              title="Collapse toolbar"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-opacity hover:opacity-75 cursor-pointer"
+              style={{ color: theme.toolbarMuted }}
+            >
+              <ChevronDown className="h-4.5 w-4.5" strokeWidth={2.2} />
+            </button>
 
-          <div
-            className="hidden pl-1 text-[11px] tabular-nums whitespace-nowrap shrink-0 sm:block"
-            style={{ color: theme.toolbarMuted, fontFamily: '"JetBrains Mono", monospace' }}
-          >
-            {wpm} WPM
+            {/* Center: 3 Live Prediction Chips OR Quick-Utility Controls */}
+            <div className="min-w-0 flex-1">
+              {showSuggestions && mode !== 'numpad' ? (
+                incognitoMode ? (
+                  <div
+                    className="flex h-8 items-center justify-center gap-1.5 text-[11px]"
+                    style={{ color: theme.toolbarMuted }}
+                  >
+                    <EyeOff className="h-3 w-3" />
+                    <span>Incognito · Predictions paused</span>
+                  </div>
+                ) : orderedSuggestions.length > 0 ? (
+                  <div
+                    className="grid h-8 w-full divide-x"
+                    style={{
+                      gridTemplateColumns: `repeat(${Math.min(3, orderedSuggestions.length)}, minmax(0, 1fr))`,
+                      borderColor: theme.toolbarBorder,
+                    }}
+                    role="region"
+                    aria-label="Word predictions"
+                  >
+                    {orderedSuggestions.slice(0, 3).map((item, idx) => {
+                      const isPrimary = idx === 1 || orderedSuggestions.length === 1;
+                      return (
+                        <button
+                          key={`${item.word}-${idx}`}
+                          type="button"
+                          onClick={() => {
+                            playFeedback('letter');
+                            if (item.source === 'next') {
+                              const pad =
+                                cursorPos > 0 && !/[\s\n]/.test(currentText[cursorPos - 1])
+                                  ? ' '
+                                  : '';
+                              onCommitText(`${pad}${item.word} `);
+                            } else {
+                              onReplaceActiveWord(item.word, true);
+                            }
+                          }}
+                          className="flex h-8 items-center justify-center truncate px-2 text-xs transition-opacity hover:opacity-75 cursor-pointer sm:text-[13px]"
+                          style={{
+                            color: isPrimary ? theme.accentFace : theme.toolbarText,
+                            fontWeight: isPrimary ? 600 : 400,
+                            borderColor: theme.toolbarBorder,
+                          }}
+                        >
+                          <span className="truncate">{item.word}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div
+                    className="flex h-8 items-center justify-center text-[11px]"
+                    style={{ color: theme.toolbarMuted }}
+                  >
+                    Start typing for predictions
+                  </div>
+                )
+              ) : (
+                <div className="flex h-8 items-center justify-evenly gap-0.5 overflow-x-auto">
+                  <ToolbarBtn
+                    active={false}
+                    theme={theme}
+                    onClick={() => {
+                      if (onCycleSoundProfile) {
+                        onCycleSoundProfile();
+                      } else {
+                        onUpdateSetting('soundEnabled', !soundEnabled);
+                      }
+                    }}
+                    ariaLabel="Switch sound profile"
+                    title="Cycle Sound Profile"
+                  >
+                    {soundEnabled ? (
+                      <Volume2 className="h-3.5 w-3.5" strokeWidth={2} />
+                    ) : (
+                      <VolumeX className="h-3.5 w-3.5 opacity-55" strokeWidth={2} />
+                    )}
+                  </ToolbarBtn>
+
+                  <ToolbarBtn
+                    active={drawerOpen === 'themes'}
+                    theme={theme}
+                    onClick={() => toggleDrawer('themes')}
+                    ariaLabel={`Browse ${allSkins.length} skins`}
+                    title="Switch Theme"
+                  >
+                    <Palette className="h-3.5 w-3.5" strokeWidth={2} />
+                  </ToolbarBtn>
+
+                  <ToolbarBtn
+                    active={drawerOpen === 'clipboard'}
+                    theme={theme}
+                    onClick={() => toggleDrawer('clipboard')}
+                    ariaLabel="Clipboard manager"
+                    title="Clipboard"
+                  >
+                    <ClipboardList className="h-3.5 w-3.5" strokeWidth={2} />
+                  </ToolbarBtn>
+
+                  {emojiButtonEnabled && (
+                    <ToolbarBtn
+                      active={drawerOpen === 'emoji'}
+                      theme={theme}
+                      onClick={() => toggleDrawer('emoji')}
+                      ariaLabel="Emoji panel"
+                      title="Emoji & Kaomoji"
+                    >
+                      <Smile className="h-3.5 w-3.5" strokeWidth={2} />
+                    </ToolbarBtn>
+                  )}
+
+                  <ToolbarBtn
+                    active={drawerOpen === 'assist'}
+                    theme={theme}
+                    onClick={() => toggleDrawer('assist')}
+                    ariaLabel="Writing Assist"
+                    title="Writing Assist"
+                  >
+                    <Wand2 className="h-3.5 w-3.5" strokeWidth={2} />
+                  </ToolbarBtn>
+
+                  <ToolbarBtn
+                    active={drawerOpen === 'edit'}
+                    theme={theme}
+                    onClick={() => toggleDrawer('edit')}
+                    ariaLabel="Text Editing Pad"
+                    title="Editing Pad"
+                  >
+                    <Move className="h-3.5 w-3.5" strokeWidth={2} />
+                  </ToolbarBtn>
+
+                  <ToolbarBtn
+                    active={mode === 'numpad'}
+                    theme={theme}
+                    onClick={() => {
+                      playFeedback('space');
+                      setMode((prev) => (prev === 'numpad' ? 'letters' : 'numpad'));
+                    }}
+                    ariaLabel="Toggle Numpad mode"
+                    title="Numpad"
+                  >
+                    <Calculator className="h-3.5 w-3.5" strokeWidth={2} />
+                  </ToolbarBtn>
+
+                  <button
+                    type="button"
+                    onClick={toggleVoiceDictation}
+                    aria-label={isListening ? 'Stop voice dictation' : 'Start voice dictation'}
+                    title="Voice Dictation"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg cursor-pointer"
+                    style={{
+                      backgroundColor: isListening ? '#DC2626' : 'transparent',
+                      color: isListening ? '#FFFFFF' : theme.toolbarText,
+                    }}
+                  >
+                    {isListening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+                  </button>
+
+                  <ToolbarBtn
+                    active={drawerOpen === 'settings'}
+                    theme={theme}
+                    onClick={() => toggleDrawer('settings')}
+                    ariaLabel="Open keyboard settings"
+                    title="App Settings"
+                  >
+                    <Settings className="h-3.5 w-3.5" strokeWidth={2} />
+                  </ToolbarBtn>
+                </div>
+              )}
+            </div>
+
+            {/* Far Right: Instant Auto-Prediction On/Off Toggle */}
+            <div className="flex shrink-0 items-center gap-0.5">
+              <button
+                type="button"
+                onClick={onUndo}
+                disabled={!canUndo}
+                aria-label="Undo"
+                title="Undo"
+                className="hidden h-7 w-7 items-center justify-center rounded-lg transition-opacity hover:opacity-80 disabled:opacity-30 cursor-pointer md:flex"
+                style={{ color: theme.toolbarText }}
+              >
+                <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                onClick={onRedo}
+                disabled={!canRedo}
+                aria-label="Redo"
+                title="Redo"
+                className="hidden h-7 w-7 items-center justify-center rounded-lg transition-opacity hover:opacity-80 disabled:opacity-30 cursor-pointer md:flex"
+                style={{ color: theme.toolbarText }}
+              >
+                <Redo2 className="h-3.5 w-3.5" strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playFeedback('letter');
+                  onUpdateSetting('showSuggestions', !showSuggestions);
+                }}
+                aria-label={showSuggestions ? 'Turn off auto-predictions' : 'Turn on auto-predictions'}
+                aria-pressed={showSuggestions}
+                title={showSuggestions ? 'Predictions ON (tap for quick tools)' : 'Predictions OFF (tap for live predictions)'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: showSuggestions ? `${theme.accentFace}1F` : 'transparent',
+                  color: showSuggestions ? theme.accentFace : theme.toolbarMuted,
+                }}
+              >
+                <Sparkles className="h-4 w-4" strokeWidth={2.2} />
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Live Spell Check Issue Bar */}
@@ -925,60 +1033,6 @@ export function TypeCraftKeyboard({
               </span>
             </button>
           ))}
-        </div>
-      )}
-
-      {/* Word Suggestions & Auto-Correction Strip */}
-      {showSuggestions && drawerOpen === 'none' && mode !== 'numpad' && (
-        <div
-          className="grid grid-cols-3 divide-x px-1 py-1"
-          style={{
-            backgroundColor: theme.toolbarBg,
-            borderBottom: `1px solid ${theme.toolbarBorder}`,
-            borderColor: theme.toolbarBorder,
-          }}
-          role="region"
-          aria-label="Word suggestions"
-        >
-          {incognitoMode ? (
-            <div
-              className="col-span-3 flex h-8 items-center justify-center text-[11px]"
-              style={{ color: theme.toolbarMuted }}
-            >
-              Incognito active — suggestions and clipboard capture paused
-            </div>
-          ) : suggestions.length > 0 ? (
-            suggestions.map((item, idx) => (
-              <button
-                key={`${item.word}-${idx}`}
-                type="button"
-                onClick={() => {
-                  playFeedback('letter');
-                  if (item.source === 'next') {
-                    const pad =
-                      cursorPos > 0 && !/[\s\n]/.test(currentText[cursorPos - 1]) ? ' ' : '';
-                    onCommitText(`${pad}${item.word} `);
-                  } else {
-                    onReplaceActiveWord(item.word, true);
-                  }
-                }}
-                className="flex h-8 items-center justify-center truncate px-2 text-xs transition-opacity hover:opacity-75 cursor-pointer sm:text-[13px]"
-                style={{
-                  color: item.isCorrection ? theme.accentFace : theme.toolbarText,
-                  fontWeight: item.isCorrection || idx === 1 ? 600 : 400,
-                }}
-              >
-                <span className="truncate">{item.word}</span>
-              </button>
-            ))
-          ) : (
-            <div
-              className="col-span-3 flex h-8 items-center justify-center text-[11px]"
-              style={{ color: theme.toolbarMuted }}
-            >
-              Type or glide across letters for suggestions
-            </div>
-          )}
         </div>
       )}
 

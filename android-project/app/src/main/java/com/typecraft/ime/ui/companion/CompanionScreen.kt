@@ -312,6 +312,38 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
                 Text("Floating Key Popup", fontSize = 14.sp, color = ink)
                 Switch(checked = settings.showKeyPopup, onCheckedChange = viewModel::setShowKeyPopup)
             }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Top Bar Auto-Predictions", fontSize = 14.sp, color = ink)
+                    Text(
+                        "Show 3 offline Trie & bigram suggestions above the top row.",
+                        fontSize = 11.sp,
+                        color = muted,
+                    )
+                }
+                Switch(checked = settings.showSuggestions, onCheckedChange = viewModel::setShowSuggestions)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Collapse Top Toolbar", fontSize = 14.sp, color = ink)
+                    Text(
+                        "Start minimized to a slim 10.dp drag-handle pill.",
+                        fontSize = 11.sp,
+                        color = muted,
+                    )
+                }
+                Switch(checked = settings.toolbarCollapsed, onCheckedChange = viewModel::setToolbarCollapsed)
+            }
         }
     }
 }

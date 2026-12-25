@@ -61,4 +61,6 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     fun setHapticStrength(strength: Float) = viewModelScope.launch { prefsRepo.setHapticStrength(strength) }
     fun setKeyHeightDp(heightDp: Int) = viewModelScope.launch { prefsRepo.setKeyHeightDp(heightDp) }
     fun setShowKeyPopup(show: Boolean) = viewModelScope.launch { prefsRepo.setShowKeyPopup(show) }
+    fun setShowSuggestions(enabled: Boolean) = viewModelScope.launch { prefsRepo.setShowSuggestions(enabled) }
+    fun setToolbarCollapsed(collapsed: Boolean) = viewModelScope.launch { prefsRepo.setToolbarCollapsed(collapsed) }
 }

@@ -82,6 +82,7 @@ const DEFAULT_SETTINGS: KeyboardSettingsState = {
   keyHeightPx: 50,
   layoutVariant: 'qwerty',
   displayMode: 'standard',
+  toolbarCollapsed: false,
 };
 
 interface EditorState {
@@ -510,6 +511,18 @@ export default function App() {
     showToast(`Bilingual dictionary: ${label}`);
   }, [secondaryLang, showToast]);
 
+  const handleCycleSoundProfile = useCallback(() => {
+    const idx = SWITCH_PROFILES.findIndex((p) => p.id === soundProfile);
+    const nextProfile = SWITCH_PROFILES[(idx + 1) % SWITCH_PROFILES.length];
+    setSoundProfile(nextProfile.id);
+    const nextEnabled = nextProfile.id !== 'silent';
+    updateSetting('soundEnabled', nextEnabled);
+    if (nextEnabled) {
+      soundEngine.play(nextProfile.id, 'letter', volume, true);
+    }
+    showToast(`Switch profile: ${nextProfile.shortName}`);
+  }, [soundProfile, updateSetting, volume, showToast]);
+
   const handleTypoBackspaced = useCallback((ch: string) => {
     setTypoCounts((prev) => ({ ...prev, [ch]: (prev[ch] ?? 0) + 1 }));
   }, []);
@@ -828,6 +841,7 @@ export default function App() {
                     if (picked?.trailColor) setSwipeTrailColor(picked.trailColor);
                   }}
                   soundProfile={soundProfile}
+                  onCycleSoundProfile={handleCycleSoundProfile}
                   volume={volume}
                   hapticStrength={hapticStrength}
                   settings={settings}
@@ -1015,7 +1029,8 @@ export default function App() {
                 <div className="space-y-2.5">
                   <ToggleRow label="Emoji Button in Toolbar" checked={settings.emojiButtonEnabled} onToggle={() => updateSetting('emojiButtonEnabled', !settings.emojiButtonEnabled)} />
                   <ToggleRow label="Live Spell Check" checked={settings.spellCheckEnabled} onToggle={() => updateSetting('spellCheckEnabled', !settings.spellCheckEnabled)} />
-                  <ToggleRow label="Word Suggestions Strip" checked={settings.showSuggestions} onToggle={() => updateSetting('showSuggestions', !settings.showSuggestions)} />
+                  <ToggleRow label="Word Suggestions (Top Bar)" checked={settings.showSuggestions} onToggle={() => updateSetting('showSuggestions', !settings.showSuggestions)} />
+                  <ToggleRow label="Collapse Top Toolbar (10dp Pill)" checked={settings.toolbarCollapsed} onToggle={() => updateSetting('toolbarCollapsed', !settings.toolbarCollapsed)} />
                   <ToggleRow label="Auto-Correction on Space" checked={settings.autoCorrect} onToggle={() => updateSetting('autoCorrect', !settings.autoCorrect)} />
                   <ToggleRow label="Dedicated Number Row (1–0)" checked={settings.showNumberRow} onToggle={() => updateSetting('showNumberRow', !settings.showNumberRow)} />
                   <ToggleRow label="Glide / Swipe-to-Type" checked={settings.swipeTypingEnabled} onToggle={() => updateSetting('swipeTypingEnabled', !settings.swipeTypingEnabled)} />
