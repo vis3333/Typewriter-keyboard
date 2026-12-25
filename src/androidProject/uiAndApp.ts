@@ -188,6 +188,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -238,9 +239,12 @@ fun MechanicalKeycap(
     showPopup: Boolean = true,
     showAltHints: Boolean = true,
     altHintOverride: String? = null,
+    longPressDigit: String? = null,
+    resetToken: Int = 0,
     longPressDelayMs: Long = 360L,
     onPressStart: () -> Unit = {},
     onTrigger: (overrideChar: String?) -> Unit,
+    onSwipeLeft: (() -> Unit)? = null,
     onCustomLongPress: (() -> Unit)? = null,
     onLongPressRepeatStart: (() -> Unit)? = null,
     onLongPressRepeatEnd: (() -> Unit)? = null,
@@ -251,10 +255,21 @@ fun MechanicalKeycap(
 
     var isPressed by remember { mutableStateOf(false) }
     var showAltMenu by remember { mutableStateOf(false) }
+    var longPressDigitActive by remember { mutableStateOf(false) }
     var selectedAltIndex by remember { mutableIntStateOf(0) }
     var longPressTriggered by remember { mutableStateOf(false) }
     var repeatActive by remember { mutableStateOf(false) }
     var longPressJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(resetToken) {
+        longPressJob?.cancel()
+        longPressJob = null
+        isPressed = false
+        showAltMenu = false
+        longPressDigitActive = false
+        longPressTriggered = false
+        repeatActive = false
+    }
 
     val targetOffsetY by animateDpAsState(
         targetValue = if (isPressed) 3.dp else 0.dp,
@@ -290,28 +305,43 @@ fun MechanicalKeycap(
 
     val latestOnPressStart by rememberUpdatedState(onPressStart)
     val latestOnTrigger by rememberUpdatedState(onTrigger)
+    val latestOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
     val latestOnCustomLongPress by rememberUpdatedState(onCustomLongPress)
     val latestOnRepeatStart by rememberUpdatedState(onLongPressRepeatStart)
     val latestOnRepeatEnd by rememberUpdatedState(onLongPressRepeatEnd)
     val latestAlternates by rememberUpdatedState(alternates)
+    val latestLongPressDigit by rememberUpdatedState(longPressDigit)
     val latestDelayMs by rememberUpdatedState(longPressDelayMs)
 
     val cornerRadius = theme.cornerRadiusDp.dp
+    val swipeLeftThresholdPx = with(density) { 28.dp.toPx() }
 
     Box(
         modifier = modifier
             .height(keyHeight + 4.dp)
-            .pointerInput(label, onLongPressRepeatStart != null, onCustomLongPress != null) {
+            .pointerInput(
+                label,
+                onLongPressRepeatStart != null,
+                onCustomLongPress != null,
+                onSwipeLeft != null,
+                longPressDigit != null,
+            ) {
                 awaitPointerEventScope {
+                    var pressStartX = 0f
+                    var swipedLeft = false
                     while (true) {
                         val event = awaitPointerEvent()
                         val altList = latestAlternates
+                        val lpDigit = latestLongPressDigit
                         val altMenuWidthPx = with(density) { (altList.size * 38).dp.toPx() }
                         when (event.type) {
                             PointerEventType.Press -> {
                                 isPressed = true
                                 longPressTriggered = false
+                                longPressDigitActive = false
+                                swipedLeft = false
                                 selectedAltIndex = 0
+                                pressStartX = event.changes.firstOrNull()?.position?.x ?: 0f
                                 latestOnPressStart()
 
                                 longPressJob?.cancel()
@@ -328,6 +358,12 @@ fun MechanicalKeycap(
                                         longPressTriggered = true
                                         latestOnCustomLongPress?.invoke()
                                     }
+                                } else if (lpDigit != null) {
+                                    longPressJob = scope.launch {
+                                        delay(latestDelayMs)
+                                        longPressTriggered = true
+                                        longPressDigitActive = true
+                                    }
                                 } else if (altList.isNotEmpty()) {
                                     longPressJob = scope.launch {
                                         delay(latestDelayMs)
@@ -338,8 +374,18 @@ fun MechanicalKeycap(
                             }
 
                             PointerEventType.Move -> {
-                                if (showAltMenu && altList.isNotEmpty()) {
-                                    val x = event.changes.firstOrNull()?.position?.x ?: 0f
+                                val x = event.changes.firstOrNull()?.position?.x ?: pressStartX
+                                if (latestOnSwipeLeft != null && !swipedLeft && isPressed && (pressStartX - x) >= swipeLeftThresholdPx) {
+                                    swipedLeft = true
+                                    longPressTriggered = true
+                                    longPressJob?.cancel()
+                                    longPressJob = null
+                                    if (repeatActive) {
+                                        repeatActive = false
+                                        latestOnRepeatEnd?.invoke()
+                                    }
+                                    latestOnSwipeLeft?.invoke()
+                                } else if (showAltMenu && altList.isNotEmpty()) {
                                     val normalized = ((x + altMenuWidthPx / 2f) / altMenuWidthPx).coerceIn(0f, 0.999f)
                                     selectedAltIndex = (normalized * altList.size).toInt()
                                         .coerceIn(0, altList.lastIndex)
@@ -350,9 +396,14 @@ fun MechanicalKeycap(
                                 longPressJob?.cancel()
                                 longPressJob = null
                                 isPressed = false
-                                if (repeatActive) {
+                                if (swipedLeft) {
+                                    swipedLeft = false
+                                } else if (repeatActive) {
                                     repeatActive = false
                                     latestOnRepeatEnd?.invoke()
+                                } else if (longPressDigitActive && lpDigit != null) {
+                                    longPressDigitActive = false
+                                    latestOnTrigger(lpDigit)
                                 } else if (showAltMenu && altList.isNotEmpty()) {
                                     val picked = altList[selectedAltIndex]
                                     showAltMenu = false
@@ -417,7 +468,7 @@ fun MechanicalKeycap(
                 )
             }
 
-            val hint = altHintOverride ?: if (alternates.isNotEmpty() && variant == KeyVariant.DEFAULT) alternates.first() else null
+            val hint = altHintOverride ?: longPressDigit ?: if (alternates.isNotEmpty() && variant == KeyVariant.DEFAULT) alternates.first() else null
             if (showAltHints && hint != null) {
                 Text(
                     text = hint,
@@ -430,8 +481,9 @@ fun MechanicalKeycap(
             }
         }
 
-        // Floating Key Popup Preview
-        if (isPressed && showPopup && popupText != null && !showAltMenu) {
+        // Floating Key Popup Preview (also displays held top-row digit)
+        val activePopupText = if (longPressDigitActive && longPressDigit != null) longPressDigit else popupText
+        if (isPressed && (showPopup || longPressDigitActive) && activePopupText != null && !showAltMenu) {
             val yOffsetPx = with(density) { -((keyHeight + 14.dp).roundToPx()) }
             Popup(
                 alignment = Alignment.TopCenter,
@@ -444,13 +496,13 @@ fun MechanicalKeycap(
                         .shadow(8.dp, RoundedCornerShape(10.dp))
                         .clip(RoundedCornerShape(10.dp))
                         .background(theme.popupBg)
-                        .border(1.dp, theme.popupBorder, RoundedCornerShape(10.dp))
+                        .border(1.dp, if (longPressDigitActive) theme.accentFace else theme.popupBorder, RoundedCornerShape(10.dp))
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = popupText,
-                        color = theme.popupText,
+                        text = activePopupText,
+                        color = if (longPressDigitActive) theme.accentFace else theme.popupText,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = theme.fontFamily,
@@ -547,14 +599,11 @@ import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardCapslock
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Palette
@@ -577,7 +626,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -588,20 +636,24 @@ import com.typecraft.ime.data.KeyboardSettings
 import com.typecraft.ime.model.ClipboardEntry
 import com.typecraft.ime.model.DisplayMode
 import com.typecraft.ime.model.EnterActionType
-import com.typecraft.ime.model.KeyboardLayout
+import com.typecraft.ime.model.KeyboardLayer
 import com.typecraft.ime.model.KeyboardLayouts
 import com.typecraft.ime.model.SettingsLongPressKey
 import com.typecraft.ime.model.ShiftMode
 import com.typecraft.ime.model.SpaceLongPressAction
+import com.typecraft.ime.model.ToolbarDrawer
 import com.typecraft.ime.nlp.WritingAssistEngine
 import com.typecraft.ime.theme.KeyboardThemes
-
-private enum class ToolbarDrawer { NONE, THEMES, CLIPBOARD, EMOJI, ASSIST, EDIT, SETTINGS }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TypeCraftKeyboardView(
     settings: KeyboardSettings,
+    activeLayer: KeyboardLayer = KeyboardLayer.ALPHABET,
+    onLayerChange: (KeyboardLayer) -> Unit = {},
+    activeDrawer: ToolbarDrawer = ToolbarDrawer.NONE,
+    onDrawerChange: (ToolbarDrawer) -> Unit = {},
+    uiResetToken: Int = 0,
     shiftMode: ShiftMode,
     enterActionType: EnterActionType,
     wpm: Int,
@@ -616,6 +668,7 @@ fun TypeCraftKeyboardView(
     onOpenAppSettings: () -> Unit = {},
     onShiftTap: () -> Unit,
     onBackspacePress: () -> Unit,
+    onBackspaceSwipeLeft: () -> Unit = {},
     onStartContinuousBackspace: () -> Unit,
     onStopContinuousBackspace: () -> Unit,
     onSpaceTap: () -> Unit,
@@ -623,6 +676,7 @@ fun TypeCraftKeyboardView(
     onEnterPress: () -> Unit,
     onSelectTheme: (String) -> Unit,
     onToggleMute: () -> Unit,
+    onPasteClipboardEntry: (String) -> Unit = {},
     onClearClipboard: () -> Unit,
     onTogglePinClipboard: (Long) -> Unit = {},
     onDeleteClipboard: (Long) -> Unit = {},
@@ -641,15 +695,13 @@ fun TypeCraftKeyboardView(
     } else {
         settings.keyHeightDp.dp
     }
-    var layout by remember { mutableStateOf(KeyboardLayout.QWERTY) }
-    var drawer by remember { mutableStateOf(ToolbarDrawer.NONE) }
     var isScrubbing by remember { mutableStateOf(false) }
 
-    val rows = when (layout) {
-        KeyboardLayout.QWERTY -> KeyboardLayouts.letterRowsFor(settings.layoutVariant)
-        KeyboardLayout.SYMBOLS -> KeyboardLayouts.symbolRows
-        KeyboardLayout.EXTENDED -> KeyboardLayouts.extendedRows
-        KeyboardLayout.NUMPAD -> KeyboardLayouts.numpadRows
+    val rows = when (activeLayer) {
+        KeyboardLayer.ALPHABET -> KeyboardLayouts.letterRowsFor(settings.layoutVariant)
+        KeyboardLayer.SYMBOLS -> KeyboardLayouts.symbolRows
+        KeyboardLayer.EXTENDED -> KeyboardLayouts.extendedRows
+        KeyboardLayer.NUMPAD -> KeyboardLayouts.numpadRows
     }
 
     val widthFraction = when (settings.displayMode) {
@@ -800,12 +852,29 @@ fun TypeCraftKeyboardView(
                                 }
                             }
                         } else {
-                            // Predictions OFF -> Quick-utility controls
+                            // Predictions OFF -> 4 Quick-utility icons: Clipboard, Sound Switcher, Theme Switcher, Settings
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                // Clipboard Shortcut
+                                IconButton(
+                                    onClick = {
+                                        onDrawerChange(
+                                            if (activeDrawer == ToolbarDrawer.CLIPBOARD) ToolbarDrawer.NONE else ToolbarDrawer.CLIPBOARD,
+                                        )
+                                    },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentPaste,
+                                        contentDescription = "Clipboard history",
+                                        tint = if (activeDrawer == ToolbarDrawer.CLIPBOARD) theme.accentFace else theme.toolbarText,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+
                                 // Sound Profile Switcher
                                 IconButton(
                                     onClick = onCycleSoundProfile,
@@ -826,47 +895,18 @@ fun TypeCraftKeyboardView(
                                 // Theme Switcher
                                 IconButton(
                                     onClick = {
-                                        drawer = if (drawer == ToolbarDrawer.THEMES) ToolbarDrawer.NONE else ToolbarDrawer.THEMES
+                                        onDrawerChange(
+                                            if (activeDrawer == ToolbarDrawer.THEMES) ToolbarDrawer.NONE else ToolbarDrawer.THEMES,
+                                        )
                                     },
                                     modifier = Modifier.size(34.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Palette,
                                         contentDescription = "Themes",
-                                        tint = if (drawer == ToolbarDrawer.THEMES) theme.accentFace else theme.toolbarText,
+                                        tint = if (activeDrawer == ToolbarDrawer.THEMES) theme.accentFace else theme.toolbarText,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                }
-
-                                // Clipboard / Emoji Shortcut
-                                IconButton(
-                                    onClick = {
-                                        drawer = if (drawer == ToolbarDrawer.CLIPBOARD) ToolbarDrawer.NONE else ToolbarDrawer.CLIPBOARD
-                                    },
-                                    modifier = Modifier.size(34.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ContentPaste,
-                                        contentDescription = "Clipboard",
-                                        tint = if (drawer == ToolbarDrawer.CLIPBOARD) theme.accentFace else theme.toolbarText,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-
-                                if (settings.emojiButtonEnabled) {
-                                    IconButton(
-                                        onClick = {
-                                            drawer = if (drawer == ToolbarDrawer.EMOJI) ToolbarDrawer.NONE else ToolbarDrawer.EMOJI
-                                        },
-                                        modifier = Modifier.size(34.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.EmojiEmotions,
-                                            contentDescription = "Emoji & Kaomoji",
-                                            tint = if (drawer == ToolbarDrawer.EMOJI) theme.accentFace else theme.toolbarText,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
                                 }
 
                                 // App Settings Launcher
@@ -907,7 +947,7 @@ fun TypeCraftKeyboardView(
             HorizontalDivider(color = theme.deckBorder, thickness = 1.dp)
 
             // Expandable 54-Skin Horizontal Switcher
-            if (drawer == ToolbarDrawer.THEMES) {
+            if (activeDrawer == ToolbarDrawer.THEMES) {
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -955,7 +995,7 @@ fun TypeCraftKeyboardView(
             }
 
             // Settings Mode Drawer
-            if (drawer == ToolbarDrawer.SETTINGS) {
+            if (activeDrawer == ToolbarDrawer.SETTINGS) {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1080,7 +1120,7 @@ fun TypeCraftKeyboardView(
             }
 
             // Writing Assist Drawer
-            if (drawer == ToolbarDrawer.ASSIST) {
+            if (activeDrawer == ToolbarDrawer.ASSIST) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1133,7 +1173,7 @@ fun TypeCraftKeyboardView(
             }
 
             // Text Editing Pad Drawer
-            if (drawer == ToolbarDrawer.EDIT) {
+            if (activeDrawer == ToolbarDrawer.EDIT) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1178,7 +1218,7 @@ fun TypeCraftKeyboardView(
             }
 
             // Emoji & Kaomoji Drawer
-            if (drawer == ToolbarDrawer.EMOJI) {
+            if (activeDrawer == ToolbarDrawer.EMOJI) {
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1205,93 +1245,81 @@ fun TypeCraftKeyboardView(
                 HorizontalDivider(color = theme.deckBorder, thickness = 1.dp)
             }
 
-            // Expandable Pinned Clipboard Manager
-            if (drawer == ToolbarDrawer.CLIPBOARD) {
-                val sortedClips = remember(clipboardItems.toList()) {
-                    clipboardItems.sortedByDescending { it.pinned }
-                }
-                Column(
+            // Inline Horizontal Clipboard History Chip Strip (last 5 unique copies + Clear)
+            if (activeDrawer == ToolbarDrawer.CLIPBOARD) {
+                val recentClips = clipboardItems.take(5)
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(theme.toolbarBg)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    if (recentClips.isEmpty()) {
                         Text(
-                            text = "Clipboard (\${clipboardItems.size}/15)\${if (settings.incognitoMode) " · Paused" else ""}",
+                            text = if (settings.incognitoMode) {
+                                "Clipboard paused in Incognito"
+                            } else {
+                                "Copy text to save it here (last 5)"
+                            },
                             color = theme.toolbarMuted,
                             fontSize = 11.sp,
-                        )
-                        if (clipboardItems.any { !it.pinned }) {
-                            Text(
-                                text = "Clear unpinned",
-                                color = theme.toolbarText,
-                                fontSize = 11.sp,
-                                modifier = Modifier.clickable { onClearClipboard() },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    if (sortedClips.isEmpty()) {
-                        Text(
-                            text = "Copied snippets appear here automatically.",
-                            color = theme.toolbarMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(vertical = 8.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
                         )
                     } else {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 140.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        LazyRow(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            items(sortedClips, key = { it.id }) { clip ->
-                                Row(
+                            items(recentClips, key = { it.id }) { clip ->
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(theme.keyFace)
-                                        .border(1.dp, if (clip.pinned) theme.accentFace else theme.keyBorder, RoundedCornerShape(8.dp))
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (clip.pinned) theme.accentFace else theme.keyBorder,
+                                            shape = RoundedCornerShape(8.dp),
+                                        )
+                                        .clickable {
+                                            onPasteClipboardEntry(clip.text)
+                                        }
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        text = clip.text,
+                                        text = clip.text.replace("\\n", " ").trim(),
                                         color = theme.keyText,
-                                        fontSize = 12.sp,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable {
-                                                onKeyFeedback(KeyAudioKind.LETTER)
-                                                onCommitText(clip.text)
-                                                drawer = ToolbarDrawer.NONE
-                                            },
+                                        modifier = Modifier.width(120.dp),
                                     )
-                                    IconButton(onClick = { onTogglePinClipboard(clip.id) }, modifier = Modifier.size(28.dp)) {
-                                        Icon(
-                                            imageVector = Icons.Default.PushPin,
-                                            contentDescription = if (clip.pinned) "Unpin" else "Pin",
-                                            tint = if (clip.pinned) theme.accentFace else theme.toolbarMuted,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                    }
-                                    IconButton(onClick = { onDeleteClipboard(clip.id) }, modifier = Modifier.size(28.dp)) {
-                                        Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = "Delete",
-                                            tint = theme.toolbarMuted,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                    }
                                 }
                             }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(theme.modifierFace)
+                                .border(1.dp, theme.keyBorder, RoundedCornerShape(8.dp))
+                                .clickable { onClearClipboard() }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Clear",
+                                color = theme.accentFace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
                 }
@@ -1305,7 +1333,7 @@ fun TypeCraftKeyboardView(
                     .padding(horizontal = 5.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (layout == KeyboardLayout.NUMPAD) {
+                if (activeLayer == KeyboardLayer.NUMPAD) {
                     rows.forEachIndexed { rIdx, rowKeys ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1321,6 +1349,7 @@ fun TypeCraftKeyboardView(
                                         variant = if (isOp) KeyVariant.MODIFIER else KeyVariant.DEFAULT,
                                         showPopup = settings.showKeyPopup,
                                         showAltHints = false,
+                                        resetToken = uiResetToken,
                                         longPressDelayMs = settings.longPressDelayMs.toLong(),
                                         modifier = Modifier.weight(1f),
                                         onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
@@ -1341,9 +1370,10 @@ fun TypeCraftKeyboardView(
                             keyHeight = keyHeight,
                             variant = KeyVariant.MODIFIER,
                             showPopup = false,
+                            resetToken = uiResetToken,
                             modifier = Modifier.weight(1.2f),
                             onPressStart = { onKeyFeedback(KeyAudioKind.SPACE) },
-                            onTrigger = { layout = KeyboardLayout.QWERTY },
+                            onTrigger = { onLayerChange(KeyboardLayer.ALPHABET) },
                         )
                         MechanicalKeycap(
                             label = "Space",
@@ -1351,6 +1381,7 @@ fun TypeCraftKeyboardView(
                             theme = theme,
                             keyHeight = keyHeight,
                             showPopup = false,
+                            resetToken = uiResetToken,
                             modifier = Modifier.weight(1.6f),
                             onPressStart = { onKeyFeedback(KeyAudioKind.SPACE) },
                             onTrigger = { onCommitText(" ") },
@@ -1362,9 +1393,11 @@ fun TypeCraftKeyboardView(
                             keyHeight = keyHeight,
                             variant = KeyVariant.MODIFIER,
                             showPopup = false,
+                            resetToken = uiResetToken,
                             modifier = Modifier.weight(1f),
                             onPressStart = { onKeyFeedback(KeyAudioKind.BACKSPACE) },
                             onTrigger = { onBackspacePress() },
+                            onSwipeLeft = onBackspaceSwipeLeft,
                             onLongPressRepeatStart = onStartContinuousBackspace,
                             onLongPressRepeatEnd = onStopContinuousBackspace,
                         ) {
@@ -1382,6 +1415,7 @@ fun TypeCraftKeyboardView(
                             keyHeight = keyHeight,
                             variant = KeyVariant.ACCENT,
                             showPopup = false,
+                            resetToken = uiResetToken,
                             modifier = Modifier.weight(1.2f),
                             onPressStart = { onKeyFeedback(KeyAudioKind.RETURN) },
                             onTrigger = { onEnterPress() },
@@ -1396,12 +1430,12 @@ fun TypeCraftKeyboardView(
                     }
                 } else {
                     // Dedicated Number Row (1-0)
-                    if (settings.showNumberRow && layout == KeyboardLayout.QWERTY) {
+                    if (settings.showNumberRow && activeLayer == KeyboardLayer.ALPHABET) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0").forEachIndexed { idx, num ->
+                            KeyboardLayouts.topRowDigits.forEachIndexed { idx, num ->
                                 if (settings.displayMode == "split" && idx == 5) {
                                     Spacer(Modifier.width(22.dp))
                                 }
@@ -1412,6 +1446,7 @@ fun TypeCraftKeyboardView(
                                         keyHeight = (keyHeight * 0.78f).coerceAtLeast(34.dp),
                                         showPopup = settings.showKeyPopup,
                                         showAltHints = settings.showAltHints,
+                                        resetToken = uiResetToken,
                                         longPressDelayMs = settings.longPressDelayMs.toLong(),
                                         modifier = Modifier.weight(1f),
                                         onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
@@ -1422,28 +1457,34 @@ fun TypeCraftKeyboardView(
                         }
                     }
 
-                    // Row 1
+                    // Row 1 (with subtle 1-0 long-press digit hints on Q-P)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         val mid = (rows[0].size + 1) / 2
+                        val showTopRowDigits = activeLayer == KeyboardLayer.ALPHABET &&
+                            settings.layoutVariant == "qwerty" &&
+                            !settings.showNumberRow
                         rows[0].forEachIndexed { idx, raw ->
                             if (settings.displayMode == "split" && idx == mid) {
                                 Spacer(Modifier.width(22.dp))
                             }
-                            val display = if (layout == KeyboardLayout.QWERTY && shiftMode != ShiftMode.NORMAL) raw.uppercase() else raw
+                            val display = if (activeLayer == KeyboardLayer.ALPHABET && shiftMode != ShiftMode.NORMAL) raw.uppercase() else raw
                             val alts = KeyboardLayouts.accentAlternates[raw].orEmpty().map {
                                 if (shiftMode != ShiftMode.NORMAL) it.uppercase() else it
                             }
-                            key("\$layout-\${settings.layoutVariant}-r1-\$raw") {
+                            val digitHint = if (showTopRowDigits) KeyboardLayouts.topRowDigits.getOrNull(idx) else null
+                            key("\$activeLayer-\${settings.layoutVariant}-r1-\$raw") {
                                 MechanicalKeycap(
                                     label = display,
                                     theme = theme,
                                     keyHeight = keyHeight,
                                     alternates = alts,
+                                    longPressDigit = digitHint,
                                     showPopup = settings.showKeyPopup,
-                                    showAltHints = settings.showAltHints,
+                                    showAltHints = settings.showAltHints || digitHint != null,
+                                    resetToken = uiResetToken,
                                     longPressDelayMs = settings.longPressDelayMs.toLong(),
                                     modifier = Modifier.weight(1f),
                                     onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
@@ -1457,7 +1498,7 @@ fun TypeCraftKeyboardView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = if (layout == KeyboardLayout.QWERTY && settings.displayMode != "split") 14.dp else 0.dp),
+                            .padding(horizontal = if (activeLayer == KeyboardLayer.ALPHABET && settings.displayMode != "split") 14.dp else 0.dp),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         val mid = (rows[1].size + 1) / 2
@@ -1465,11 +1506,11 @@ fun TypeCraftKeyboardView(
                             if (settings.displayMode == "split" && idx == mid) {
                                 Spacer(Modifier.width(22.dp))
                             }
-                            val display = if (layout == KeyboardLayout.QWERTY && shiftMode != ShiftMode.NORMAL) raw.uppercase() else raw
+                            val display = if (activeLayer == KeyboardLayer.ALPHABET && shiftMode != ShiftMode.NORMAL) raw.uppercase() else raw
                             val alts = KeyboardLayouts.accentAlternates[raw].orEmpty().map {
                                 if (shiftMode != ShiftMode.NORMAL) it.uppercase() else it
                             }
-                            key("\$layout-\${settings.layoutVariant}-r2-\$raw") {
+                            key("\$activeLayer-\${settings.layoutVariant}-r2-\$raw") {
                                 MechanicalKeycap(
                                     label = display,
                                     theme = theme,
@@ -1477,6 +1518,7 @@ fun TypeCraftKeyboardView(
                                     alternates = alts,
                                     showPopup = settings.showKeyPopup,
                                     showAltHints = settings.showAltHints,
+                                    resetToken = uiResetToken,
                                     longPressDelayMs = settings.longPressDelayMs.toLong(),
                                     modifier = Modifier.weight(1f),
                                     onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
@@ -1491,7 +1533,7 @@ fun TypeCraftKeyboardView(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        if (layout == KeyboardLayout.QWERTY) {
+                        if (activeLayer == KeyboardLayer.ALPHABET) {
                             MechanicalKeycap(
                                 label = "",
                                 popupText = null,
@@ -1500,6 +1542,7 @@ fun TypeCraftKeyboardView(
                                 variant = if (shiftMode != ShiftMode.NORMAL) KeyVariant.ACCENT else KeyVariant.MODIFIER,
                                 activeState = shiftMode != ShiftMode.NORMAL,
                                 showPopup = false,
+                                resetToken = uiResetToken,
                                 modifier = Modifier.weight(1.45f),
                                 onPressStart = { onKeyFeedback(KeyAudioKind.SPACE) },
                                 onTrigger = { onShiftTap() },
@@ -1518,26 +1561,29 @@ fun TypeCraftKeyboardView(
                             }
                         } else {
                             MechanicalKeycap(
-                                label = if (layout == KeyboardLayout.SYMBOLS) "=\\\\<" else "?123",
+                                label = if (activeLayer == KeyboardLayer.SYMBOLS) "=\\\\<" else "?123",
                                 popupText = null,
                                 theme = theme,
                                 keyHeight = keyHeight,
                                 variant = KeyVariant.MODIFIER,
                                 showPopup = false,
+                                resetToken = uiResetToken,
                                 modifier = Modifier.weight(1.45f),
                                 onPressStart = { onKeyFeedback(KeyAudioKind.SPACE) },
                                 onTrigger = {
-                                    layout = if (layout == KeyboardLayout.SYMBOLS) KeyboardLayout.EXTENDED else KeyboardLayout.SYMBOLS
+                                    onLayerChange(
+                                        if (activeLayer == KeyboardLayer.SYMBOLS) KeyboardLayer.EXTENDED else KeyboardLayer.SYMBOLS,
+                                    )
                                 },
                             )
                         }
 
                         rows[2].forEach { raw ->
-                            val display = if (layout == KeyboardLayout.QWERTY && shiftMode != ShiftMode.NORMAL) raw.uppercase() else raw
+                            val display = if (activeLayer == KeyboardLayer.ALPHABET && shiftMode != ShiftMode.NORMAL) raw.uppercase() else raw
                             val alts = KeyboardLayouts.accentAlternates[raw].orEmpty().map {
                                 if (shiftMode != ShiftMode.NORMAL) it.uppercase() else it
                             }
-                            key("\$layout-\${settings.layoutVariant}-r3-\$raw") {
+                            key("\$activeLayer-\${settings.layoutVariant}-r3-\$raw") {
                                 MechanicalKeycap(
                                     label = display,
                                     theme = theme,
@@ -1545,6 +1591,7 @@ fun TypeCraftKeyboardView(
                                     alternates = alts,
                                     showPopup = settings.showKeyPopup,
                                     showAltHints = settings.showAltHints,
+                                    resetToken = uiResetToken,
                                     longPressDelayMs = settings.longPressDelayMs.toLong(),
                                     modifier = Modifier.weight(1f),
                                     onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
@@ -1560,9 +1607,11 @@ fun TypeCraftKeyboardView(
                             keyHeight = keyHeight,
                             variant = KeyVariant.MODIFIER,
                             showPopup = false,
+                            resetToken = uiResetToken,
                             modifier = Modifier.weight(1.45f),
                             onPressStart = { onKeyFeedback(KeyAudioKind.BACKSPACE) },
                             onTrigger = { onBackspacePress() },
+                            onSwipeLeft = onBackspaceSwipeLeft,
                             onLongPressRepeatStart = onStartContinuousBackspace,
                             onLongPressRepeatEnd = onStopContinuousBackspace,
                         ) {
@@ -1575,13 +1624,13 @@ fun TypeCraftKeyboardView(
                         }
                     }
 
-                    // Row 4: Mode switch, Comma, Spacebar (scrub + long-press action), Period, Dynamic Enter
+                    // Row 4: Mode switch, Comma, Spacebar (18.dp trackpad + long-press action), Period, Dynamic Enter
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         MechanicalKeycap(
-                            label = if (layout == KeyboardLayout.QWERTY) "?123" else "ABC",
+                            label = if (activeLayer == KeyboardLayer.ALPHABET) "?123" else "ABC",
                             popupText = null,
                             theme = theme,
                             keyHeight = keyHeight,
@@ -1589,14 +1638,17 @@ fun TypeCraftKeyboardView(
                             showPopup = false,
                             showAltHints = settings.settingsLongPressKey == "symbols",
                             altHintOverride = if (settings.settingsLongPressKey == "symbols") "⚙" else null,
+                            resetToken = uiResetToken,
                             longPressDelayMs = settings.longPressDelayMs.toLong(),
                             modifier = Modifier.weight(1.45f),
                             onPressStart = { onKeyFeedback(KeyAudioKind.SPACE) },
                             onTrigger = {
-                                layout = if (layout == KeyboardLayout.QWERTY) KeyboardLayout.SYMBOLS else KeyboardLayout.QWERTY
+                                onLayerChange(
+                                    if (activeLayer == KeyboardLayer.ALPHABET) KeyboardLayer.SYMBOLS else KeyboardLayer.ALPHABET,
+                                )
                             },
                             onCustomLongPress = if (settings.settingsLongPressKey == "symbols") {
-                                { drawer = ToolbarDrawer.SETTINGS }
+                                { onDrawerChange(ToolbarDrawer.SETTINGS) }
                             } else null,
                         )
 
@@ -1608,6 +1660,7 @@ fun TypeCraftKeyboardView(
                             showPopup = settings.showKeyPopup,
                             showAltHints = settings.settingsLongPressKey == "comma",
                             altHintOverride = if (settings.settingsLongPressKey == "comma") "⚙" else null,
+                            resetToken = uiResetToken,
                             longPressDelayMs = settings.longPressDelayMs.toLong(),
                             modifier = Modifier.weight(1f),
                             onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
@@ -1615,12 +1668,12 @@ fun TypeCraftKeyboardView(
                                 onCommitText(if (settings.autoSpaceAfterPunctuation) ", " else ",")
                             },
                             onCustomLongPress = if (settings.settingsLongPressKey == "comma") {
-                                { drawer = ToolbarDrawer.SETTINGS }
+                                { onDrawerChange(ToolbarDrawer.SETTINGS) }
                             } else null,
                         )
 
-                        // Spacebar with horizontal cursor scrubbing & configurable long-press action
-                        val scrubThresholdPx = with(LocalDensity.current) { 12.dp.toPx() }
+                        // Spacebar Trackpad Cursor Control (18.dp per step) & configurable long-press action
+                        val scrubThresholdPx = with(LocalDensity.current) { 18.dp.toPx() }
                         var scrubAccum by remember { mutableFloatStateOf(0f) }
 
                         Box(
@@ -1664,11 +1717,11 @@ fun TypeCraftKeyboardView(
                                         onLongPress = {
                                             val action = if (settings.settingsLongPressKey == "space") "settings" else settings.spaceLongPressAction
                                             when (action) {
-                                                "writing_assist" -> drawer = ToolbarDrawer.ASSIST
-                                                "cursor" -> drawer = ToolbarDrawer.EDIT
-                                                "emoji" -> drawer = ToolbarDrawer.EMOJI
-                                                "settings" -> drawer = ToolbarDrawer.SETTINGS
-                                                else -> drawer = ToolbarDrawer.SETTINGS
+                                                "writing_assist" -> onDrawerChange(ToolbarDrawer.ASSIST)
+                                                "cursor" -> onDrawerChange(ToolbarDrawer.EDIT)
+                                                "emoji" -> onDrawerChange(ToolbarDrawer.EMOJI)
+                                                "settings" -> onDrawerChange(ToolbarDrawer.SETTINGS)
+                                                else -> onDrawerChange(ToolbarDrawer.SETTINGS)
                                             }
                                         },
                                         onTap = {
@@ -1713,6 +1766,7 @@ fun TypeCraftKeyboardView(
                             showPopup = settings.showKeyPopup,
                             showAltHints = settings.showAltHints || settings.settingsLongPressKey == "period",
                             altHintOverride = if (settings.settingsLongPressKey == "period") "⚙" else null,
+                            resetToken = uiResetToken,
                             longPressDelayMs = settings.longPressDelayMs.toLong(),
                             modifier = Modifier.weight(1f),
                             onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
@@ -1721,7 +1775,7 @@ fun TypeCraftKeyboardView(
                                 onCommitText(if (settings.autoSpaceAfterPunctuation && out == ".") ". " else out)
                             },
                             onCustomLongPress = if (settings.settingsLongPressKey == "period") {
-                                { drawer = ToolbarDrawer.SETTINGS }
+                                { onDrawerChange(ToolbarDrawer.SETTINGS) }
                             } else null,
                         )
 

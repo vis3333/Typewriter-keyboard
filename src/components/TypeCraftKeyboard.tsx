@@ -63,7 +63,6 @@ import {
   EmojiKaomojiPanel,
   KeyboardSettingsPanel,
   KeyboardSettingsState,
-  PinnedClipboardPanel,
   TextEditingPad,
   WritingAssistPanel,
 } from './KeyboardPanels';
@@ -166,8 +165,6 @@ export function TypeCraftKeyboard({
   spellIssues,
   onFixSpelling,
   clipboardItems,
-  onTogglePinClip,
-  onDeleteClip,
   onClearUnpinnedClips,
   onApplyWritingAssist,
   onCommitText,
@@ -376,6 +373,19 @@ export function TypeCraftKeyboard({
     onBackspace();
   };
 
+  const handleBackspaceSwipeLeft = () => {
+    const before = currentText.slice(0, cursorPos);
+    if (!before) return;
+    let idx = before.length;
+    while (idx > 0 && /\s/.test(before[idx - 1])) idx -= 1;
+    while (idx > 0 && !/\s/.test(before[idx - 1])) idx -= 1;
+    const count = before.length - idx;
+    for (let i = 0; i < count; i += 1) {
+      onBackspace();
+    }
+    playFeedback('backspace');
+  };
+
   // Real Web Speech API Dictation with QuillFlow Smart Cleanup + Tone Formatting
   const toggleVoiceDictation = useCallback(() => {
     if (isListening && recognitionRef.current) {
@@ -499,7 +509,7 @@ export function TypeCraftKeyboard({
 
     if (!cursorScrubEnabled) return;
     spaceScrubAccumRef.current += dx;
-    const thresholdPx = 11;
+    const thresholdPx = 18;
     if (Math.abs(spaceScrubAccumRef.current) >= thresholdPx) {
       const steps = Math.trunc(spaceScrubAccumRef.current / thresholdPx);
       if (steps !== 0) {
@@ -533,7 +543,7 @@ export function TypeCraftKeyboard({
     }
 
     const now = Date.now();
-    if (doubleSpacePeriod && now - lastSpaceTapRef.current < 300 && cursorPos >= 2) {
+    if (doubleSpacePeriod && now - lastSpaceTapRef.current <= 350 && cursorPos >= 2) {
       const before = currentText.slice(Math.max(0, cursorPos - 2), cursorPos);
       if (before.endsWith(' ') && /[A-Za-z0-9]/.test(before[0])) {
         lastSpaceTapRef.current = 0;
@@ -687,11 +697,14 @@ export function TypeCraftKeyboard({
   };
 
   const renderCharRow = (chars: string[], rowPrefix: string) => {
-    const nodes = chars.map((ch) => {
+    const showTopRowDigits =
+      rowPrefix === 'r1' && mode === 'letters' && layoutVariant === 'qwerty' && !showNumberRow;
+    const nodes = chars.map((ch, idx) => {
       const display = mode === 'letters' && shiftMode !== 'normal' ? ch.toUpperCase() : ch;
       const alts = ACCENT_ALTERNATES[ch]?.map((a) =>
         mode === 'letters' && shiftMode !== 'normal' ? a.toUpperCase() : a,
       );
+      const digitHint = showTopRowDigits ? NUMBER_ROW[idx] : undefined;
       return (
         <MechanicalKeycap
           key={`${mode}-${layoutVariant}-${rowPrefix}-${ch}`}
@@ -699,10 +712,11 @@ export function TypeCraftKeyboard({
           label={<span className="text-[17px] font-medium sm:text-[19px]">{display}</span>}
           popupText={display}
           alternates={alts}
+          longPressDigit={digitHint}
           theme={theme}
           heightPx={effectiveKeyHeight}
           showPopup={showKeyPopup}
-          showAltHints={showAltHints}
+          showAltHints={showAltHints || Boolean(digitHint)}
           longPressDelayMs={longPressDelayMs}
           highContrast={highContrast}
           effectOverride={resolvedEffect}
@@ -1093,20 +1107,63 @@ export function TypeCraftKeyboard({
       )}
 
       {drawerOpen === 'clipboard' && (
-        <PinnedClipboardPanel
-          theme={theme}
-          items={clipboardItems}
-          incognitoMode={incognitoMode}
-          onPaste={(clipText) => {
-            playFeedback('letter');
-            onCommitText(clipText);
-            setDrawerOpen('none');
+        <div
+          className="flex w-full items-center gap-1.5 px-2.5 py-1.5"
+          style={{
+            backgroundColor: theme.toolbarBg,
+            borderBottom: `1px solid ${theme.toolbarBorder}`,
+            color: theme.toolbarText,
           }}
-          onTogglePin={onTogglePinClip}
-          onDelete={onDeleteClip}
-          onClearUnpinned={onClearUnpinnedClips}
-          onClose={() => setDrawerOpen('none')}
-        />
+          role="region"
+          aria-label="Recent clipboard history"
+        >
+          {clipboardItems.length === 0 ? (
+            <span className="flex-1 truncate px-1 py-1 text-[11px]" style={{ color: theme.toolbarMuted }}>
+              {incognitoMode ? 'Clipboard paused in Incognito' : 'Copy text to save it here (last 5)'}
+            </span>
+          ) : (
+            <>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+                {clipboardItems.slice(0, 5).map((clip) => (
+                  <button
+                    key={clip.id}
+                    type="button"
+                    onClick={() => {
+                      playFeedback('letter');
+                      onCommitText(clip.text);
+                      setDrawerOpen('none');
+                      setMode('letters');
+                    }}
+                    className="max-w-[140px] shrink-0 truncate rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-opacity hover:opacity-80 cursor-pointer"
+                    style={{
+                      backgroundColor: theme.keyFace,
+                      color: theme.keyText,
+                      border: `1px solid ${clip.pinned ? theme.accentFace : theme.keyBorder}`,
+                    }}
+                    title={clip.text}
+                  >
+                    {clip.text.replace(/\s+/g, ' ').trim()}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearUnpinnedClips();
+                  onNotify('Cleared recent clipboard items');
+                }}
+                className="shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-opacity hover:opacity-80 cursor-pointer"
+                style={{
+                  backgroundColor: theme.modifierFace,
+                  color: theme.accentFace,
+                  border: `1px solid ${theme.keyBorder}`,
+                }}
+              >
+                Clear
+              </button>
+            </>
+          )}
+        </div>
       )}
 
       {drawerOpen === 'themes' && (
@@ -1301,6 +1358,7 @@ export function TypeCraftKeyboard({
                 ariaLabel="Backspace"
                 onPressStart={() => playFeedback('backspace')}
                 onTrigger={handleBackspaceTap}
+                onSwipeLeft={handleBackspaceSwipeLeft}
                 onLongPressRepeatStart={startBackspaceRepeat}
                 onLongPressRepeatEnd={stopBackspaceRepeat}
               />
@@ -1419,6 +1477,7 @@ export function TypeCraftKeyboard({
                 ariaLabel="Backspace"
                 onPressStart={() => playFeedback('backspace')}
                 onTrigger={handleBackspaceTap}
+                onSwipeLeft={handleBackspaceSwipeLeft}
                 onLongPressRepeatStart={startBackspaceRepeat}
                 onLongPressRepeatEnd={stopBackspaceRepeat}
               />

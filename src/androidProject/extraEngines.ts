@@ -709,6 +709,35 @@ class PredictionEngine {
             "looking" to listOf("forward", "good", "great"),
             "mechanical" to listOf("keyboard", "switches", "feel"),
             "typecraft" to listOf("keyboard", "theme", "switches"),
+            // Common Hinglish bigrams
+            "kya" to listOf("hal", "kar", "baat"),
+            "kaise" to listOf("ho", "hain", "chal"),
+            "mujhe" to listOf("bhi", "nahi", "pata"),
+            "nahi" to listOf("hai", "ho", "karna"),
+            "aap" to listOf("kaise", "kahan", "kab"),
+            "bahut" to listOf("accha", "badiya", "shukriya"),
+            "bohot" to listOf("accha", "sahi", "badiya"),
+            "yaar" to listOf("kya", "kal", "abhi"),
+            "bhai" to listOf("kya", "kal", "milte"),
+            "main" to listOf("abhi", "thik", "aa"),
+            "mera" to listOf("naam", "phone", "kaam"),
+            "thik" to listOf("hai", "hoon", "tha"),
+            "theek" to listOf("hai", "hoon", "tha"),
+            "kal" to listOf("milte", "subah", "shaam"),
+            "abhi" to listOf("kya", "nahi", "kar"),
+            "chalo" to listOf("phir", "milte", "chal"),
+            "milte" to listOf("hain", "kal", "phir"),
+            "sab" to listOf("thik", "theek", "badiya"),
+            "accha" to listOf("hai", "lag", "theek"),
+            "tu" to listOf("kahan", "kab", "thik"),
+            "tum" to listOf("kahan", "kaise", "kab"),
+            "hum" to listOf("sab", "kal", "milte"),
+            "woh" to listOf("bhi", "nahi", "hai"),
+            "haan" to listOf("bhai", "yaar", "thik"),
+            "bas" to listOf("thoda", "abhi", "kar"),
+            "phir" to listOf("milte", "se", "baad"),
+            "kuch" to listOf("nahi", "bhi", "aur"),
+            "sahi" to listOf("hai", "baat", "bola"),
         )
 
         private val seedVocabulary = listOf(
@@ -738,6 +767,11 @@ class PredictionEngine {
             "receive", "separate", "definitely", "friend", "until", "language", "library", "course", "idea",
             "home", "detail", "details", "question", "questions", "everyone", "goodness", "nothing", "something",
             "everything", "anything", "someone", "anyone", "always", "already", "actually", "probably", "really",
+            // Hinglish vocabulary
+            "kya", "kaise", "mujhe", "nahi", "aap", "bahut", "bohot", "yaar", "bhai", "main", "mera", "thik",
+            "theek", "kal", "abhi", "chalo", "milte", "sab", "accha", "tu", "tum", "hum", "woh", "haan", "bas",
+            "phir", "kuch", "sahi", "hal", "kar", "baat", "hain", "bhi", "pata", "hai", "karna", "kahan", "kab",
+            "badiya", "shukriya", "naam", "kaam", "hoon", "tha", "subah", "shaam", "thoda", "aur", "bola", "lag",
         )
     }
 }

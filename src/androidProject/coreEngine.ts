@@ -398,6 +398,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 
 enum class HapticKind {
+    TICK,
     CLICK,
     HEAVY,
 }
@@ -420,6 +421,8 @@ class HapticFeedbackManager(context: Context) {
         val clamped = strength.coerceIn(0f, 1f)
         val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             when {
+                kind == HapticKind.TICK ->
+                    VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
                 // When user sets extreme low/high strength and device supports amplitude control, scale cleanly
                 v.hasAmplitudeControl() && (clamped < 0.85f) -> {
                     val durationMs = if (kind == HapticKind.HEAVY) 18L else 10L
@@ -432,13 +435,14 @@ class HapticFeedbackManager(context: Context) {
                 else -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
             }
         } else {
-            val durationMs = if (kind == HapticKind.HEAVY) {
-                (10 + 14 * clamped).toLong()
-            } else {
-                (6 + 9 * clamped).toLong()
+            val durationMs = when (kind) {
+                HapticKind.TICK -> 5L
+                HapticKind.HEAVY -> (10 + 14 * clamped).toLong()
+                HapticKind.CLICK -> (6 + 9 * clamped).toLong()
             }
             val amp = if (v.hasAmplitudeControl()) {
-                (50 + 205 * clamped).toInt().coerceIn(1, 255)
+                val minAmp = if (kind == HapticKind.TICK) 35 else 50
+                (minAmp + (255 - minAmp) * clamped).toInt().coerceIn(1, 255)
             } else {
                 VibrationEffect.DEFAULT_AMPLITUDE
             }
@@ -459,12 +463,24 @@ class HapticFeedbackManager(context: Context) {
 
 import android.view.inputmethod.EditorInfo
 
-enum class KeyboardLayout {
-    QWERTY,
+enum class KeyboardLayer {
+    ALPHABET,
     SYMBOLS,
     EXTENDED,
     NUMPAD,
 }
+
+enum class ToolbarDrawer {
+    NONE,
+    THEMES,
+    CLIPBOARD,
+    EMOJI,
+    ASSIST,
+    EDIT,
+    SETTINGS,
+}
+
+typealias KeyboardLayout = KeyboardLayer
 
 enum class DisplayMode(val id: String, val label: String) {
     STANDARD("standard", "Standard"),
@@ -495,6 +511,12 @@ enum class ShiftMode {
     NORMAL,
     SINGLE,
     CAPS_LOCK,
+}
+
+object ShiftState {
+    val OFF: ShiftMode = ShiftMode.NORMAL
+    val ONCE: ShiftMode = ShiftMode.SINGLE
+    val CAPS_LOCK: ShiftMode = ShiftMode.CAPS_LOCK
 }
 
 enum class EnterActionType {
@@ -529,6 +551,8 @@ data class ClipboardEntry(
 )
 
 object KeyboardLayouts {
+    val topRowDigits: List<String> = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+
     val qwertyRows: List<List<String>> = listOf(
         listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
         listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
@@ -605,6 +629,118 @@ object KeyboardLayouts {
         "!" to listOf("¡"),
         "?" to listOf("¿"),
     )
+}
+`,
+  },
+  {
+    path: 'app/src/main/java/com/typecraft/ime/clipboard/ClipboardHistoryManager.kt',
+    language: 'kotlin',
+    category: 'IME Engine',
+    description: 'Listens to ClipboardManager.OnPrimaryClipChangedListener and stores the last 5 unique copied text snippets in memory for the inline quick-paste strip.',
+    content: `package com.typecraft.ime.clipboard
+
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import com.typecraft.ime.model.ClipboardEntry
+
+/**
+ * Lightweight in-memory clipboard history manager for TypeCraft IME.
+ * Tracks up to [MAX_ITEMS] (5) unique copied text snippets while the IME is active.
+ */
+class ClipboardHistoryManager(
+    private val context: Context,
+    private val isIncognito: () -> Boolean = { false },
+) {
+    private val systemClipboard =
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+
+    val items: SnapshotStateList<ClipboardEntry> = mutableStateListOf()
+
+    private var seqId = 0L
+    private var registered = false
+
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        captureCurrentClip()
+    }
+
+    fun start() {
+        if (registered) return
+        systemClipboard.addPrimaryClipChangedListener(clipListener)
+        registered = true
+        captureCurrentClip()
+    }
+
+    fun stop() {
+        if (!registered) return
+        systemClipboard.removePrimaryClipChangedListener(clipListener)
+        registered = false
+    }
+
+    fun captureCurrentClip() {
+        if (isIncognito()) return
+        val clip = systemClipboard.primaryClip ?: return
+        if (clip.itemCount == 0) return
+        val text = clip.getItemAt(0).coerceToText(context)?.toString()?.trim().orEmpty()
+        if (text.isEmpty()) return
+        addSnippet(text)
+    }
+
+    fun addSnippet(rawText: String) {
+        val text = rawText.trim()
+        if (text.isEmpty() || isIncognito()) return
+
+        val existingIndex = items.indexOfFirst { it.text == text }
+        if (existingIndex == 0) return
+        if (existingIndex > 0) {
+            val moved = items.removeAt(existingIndex)
+            items.add(0, moved.copy(timestampMs = System.currentTimeMillis()))
+            return
+        }
+
+        items.add(
+            0,
+            ClipboardEntry(
+                id = ++seqId,
+                text = text,
+                timestampMs = System.currentTimeMillis(),
+                pinned = false,
+            ),
+        )
+        while (items.size > MAX_ITEMS) {
+            val dropIndex = items.indexOfLast { !it.pinned }
+            if (dropIndex >= 0) {
+                items.removeAt(dropIndex)
+            } else {
+                break
+            }
+        }
+    }
+
+    fun togglePin(id: Long) {
+        val idx = items.indexOfFirst { it.id == id }
+        if (idx >= 0) {
+            val item = items[idx]
+            items[idx] = item.copy(pinned = !item.pinned)
+        }
+    }
+
+    fun remove(id: Long) {
+        items.removeAll { it.id == id }
+    }
+
+    fun clear() {
+        items.clear()
+    }
+
+    fun clearUnpinned() {
+        items.removeAll { !it.pinned }
+    }
+
+    companion object {
+        const val MAX_ITEMS = 5
+    }
 }
 `,
   },
@@ -708,7 +844,6 @@ abstract class LifecycleInputMethodService :
     description: 'Full IME service implementing InputConnection commits, accelerating delete, cursor scrubbing, double-space period, auto-cap, clipboard history, and live WPM.',
     content: `package com.typecraft.ime.ime
 
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
@@ -719,7 +854,6 @@ import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -731,15 +865,18 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.typecraft.ime.TypeCraftApp
 import com.typecraft.ime.audio.KeyAudioKind
 import com.typecraft.ime.audio.MechanicalSoundEngine
+import com.typecraft.ime.clipboard.ClipboardHistoryManager
 import com.typecraft.ime.data.KeyboardSettings
 import com.typecraft.ime.data.SoundProfile
-import com.typecraft.ime.data.ThemeId
 import com.typecraft.ime.haptics.HapticFeedbackManager
 import com.typecraft.ime.haptics.HapticKind
-import com.typecraft.ime.model.ClipboardEntry
 import com.typecraft.ime.model.EnterActionType
+import com.typecraft.ime.model.KeyboardLayer
 import com.typecraft.ime.model.ShiftMode
+import com.typecraft.ime.model.ShiftState
+import com.typecraft.ime.model.ToolbarDrawer
 import com.typecraft.ime.nlp.PredictionEngine
+import com.typecraft.ime.nlp.WritingAssistEngine
 import com.typecraft.ime.ui.MainActivity
 import com.typecraft.ime.ui.keyboard.TypeCraftKeyboardView
 import kotlinx.coroutines.Job
@@ -751,36 +888,35 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
 
     private lateinit var soundEngine: MechanicalSoundEngine
     private lateinit var hapticManager: HapticFeedbackManager
-    private lateinit var clipboardManager: ClipboardManager
+    private lateinit var clipboardHistoryManager: ClipboardHistoryManager
 
     private val prefsRepo by lazy { (application as TypeCraftApp).preferencesRepository }
     private val predictionEngine = PredictionEngine()
 
     private var currentSettings by mutableStateOf(KeyboardSettings())
     private var enterActionType by mutableStateOf(EnterActionType.NEWLINE)
-    private var shiftMode by mutableStateOf(ShiftMode.NORMAL)
+    private var shiftMode by mutableStateOf(ShiftState.OFF)
+    private var activeLayer by mutableStateOf(KeyboardLayer.ALPHABET)
+    private var activeDrawer by mutableStateOf(ToolbarDrawer.NONE)
+    private var uiResetToken by mutableIntStateOf(0)
     private var liveWpm by mutableIntStateOf(0)
     private var predictions by mutableStateOf<List<String>>(emptyList())
 
-    private val clipboardHistory = mutableStateListOf<ClipboardEntry>()
     private val keystrokeTimestamps = ArrayDeque<Long>()
 
     private var lastShiftTapMs = 0L
     private var lastSpaceTapMs = 0L
     private var backspaceJob: Job? = null
-    private var clipSeqId = 0L
-
-    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
-        captureClipboardItem()
-    }
 
     override fun onCreate() {
         super.onCreate()
         soundEngine = MechanicalSoundEngine(this)
         hapticManager = HapticFeedbackManager(this)
-        clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboardManager.addPrimaryClipChangedListener(clipListener)
-        captureClipboardItem()
+        clipboardHistoryManager = ClipboardHistoryManager(
+            context = this,
+            isIncognito = { currentSettings.incognitoMode },
+        )
+        clipboardHistoryManager.start()
 
         lifecycleScope.launch {
             currentSettings = prefsRepo.settingsFlow.first()
@@ -809,11 +945,16 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
 
                 TypeCraftKeyboardView(
                     settings = settings,
+                    activeLayer = activeLayer,
+                    onLayerChange = { nextLayer -> activeLayer = nextLayer },
+                    activeDrawer = activeDrawer,
+                    onDrawerChange = { nextDrawer -> activeDrawer = nextDrawer },
+                    uiResetToken = uiResetToken,
                     shiftMode = shiftMode,
                     enterActionType = enterActionType,
                     wpm = liveWpm,
                     predictions = predictions,
-                    clipboardItems = clipboardHistory,
+                    clipboardItems = clipboardHistoryManager.items,
                     onKeyFeedback = { audioKind -> triggerFeedback(audioKind) },
                     onCommitText = { text -> handleCommitText(text) },
                     onPredictionSelected = { word -> handleSuggestionTap(word) },
@@ -823,6 +964,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     onOpenAppSettings = { openAppSettings() },
                     onShiftTap = { handleShiftTap() },
                     onBackspacePress = { deleteSingleCharacter() },
+                    onBackspaceSwipeLeft = { deletePrecedingWord() },
                     onStartContinuousBackspace = { startAcceleratingBackspace() },
                     onStopContinuousBackspace = { stopAcceleratingBackspace() },
                     onSpaceTap = { handleSpaceTap() },
@@ -830,15 +972,10 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     onEnterPress = { handleEnterAction() },
                     onSelectTheme = { skinId -> selectSkin(skinId) },
                     onToggleMute = { toggleMute() },
-                    onClearClipboard = { clipboardHistory.removeAll { !it.pinned } },
-                    onTogglePinClipboard = { id ->
-                        val idx = clipboardHistory.indexOfFirst { it.id == id }
-                        if (idx >= 0) {
-                            val item = clipboardHistory[idx]
-                            clipboardHistory[idx] = item.copy(pinned = !item.pinned)
-                        }
-                    },
-                    onDeleteClipboard = { id -> clipboardHistory.removeAll { it.id == id } },
+                    onPasteClipboardEntry = { clipText -> handleClipboardPaste(clipText) },
+                    onClearClipboard = { clipboardHistoryManager.clear() },
+                    onTogglePinClipboard = { id -> clipboardHistoryManager.togglePin(id) },
+                    onDeleteClipboard = { id -> clipboardHistoryManager.remove(id) },
                     onUpdateSetting = { key, value -> applyPreferenceUpdate(key, value) },
                     onApplyWritingAssist = { action -> applyWritingAssistToSelection(action) },
                     onSelectAll = {
@@ -866,9 +1003,31 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        clipboardHistoryManager.start()
         enterActionType = EnterActionType.fromEditorInfo(info)
-        updateAutoCapitalization()
+        resetToPrimaryAlphabetScreen()
+
+        // Prime ShiftState.ONCE when at sentence start / empty field; otherwise ShiftState.OFF
+        val ic = currentInputConnection
+        val capsMode = ic?.getCursorCapsMode(info?.inputType ?: 0) ?: 0
+        val before = ic?.getTextBeforeCursor(3, 0)?.toString().orEmpty()
+        val atSentenceStart = capsMode != 0 ||
+            before.isEmpty() ||
+            before.endsWith("\\n") ||
+            Regex("[.!?]\\\\s+$").containsMatchIn(before)
+
+        shiftMode = if (currentSettings.autoCapitalize && atSentenceStart) {
+            ShiftState.ONCE
+        } else {
+            ShiftState.OFF
+        }
         refreshPredictions()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        stopAcceleratingBackspace()
+        resetToPrimaryAlphabetScreen()
+        super.onFinishInputView(finishingInput)
     }
 
     override fun onUpdateSelection(
@@ -880,7 +1039,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
         candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        if (shiftMode != ShiftMode.CAPS_LOCK) {
+        if (shiftMode != ShiftState.CAPS_LOCK) {
             updateAutoCapitalization()
         }
         refreshPredictions()
@@ -888,9 +1047,15 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
 
     override fun onDestroy() {
         stopAcceleratingBackspace()
-        clipboardManager.removePrimaryClipChangedListener(clipListener)
+        clipboardHistoryManager.stop()
         soundEngine.release()
         super.onDestroy()
+    }
+
+    private fun resetToPrimaryAlphabetScreen() {
+        activeLayer = KeyboardLayer.ALPHABET
+        activeDrawer = ToolbarDrawer.NONE
+        uiResetToken += 1
     }
 
     private fun triggerFeedback(audioKind: KeyAudioKind) {
@@ -913,9 +1078,19 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
         ic.commitText(text, 1)
         recordKeystroke(text.length)
 
-        if (shiftMode == ShiftMode.SINGLE) {
-            shiftMode = ShiftMode.NORMAL
+        if (shiftMode == ShiftState.ONCE) {
+            shiftMode = ShiftState.OFF
         }
+        updateAutoCapitalization()
+        refreshPredictions()
+    }
+
+    private fun handleClipboardPaste(clipText: String) {
+        val ic = currentInputConnection ?: return
+        ic.commitText(clipText, 1)
+        triggerFeedback(KeyAudioKind.LETTER)
+        recordKeystroke(clipText.length)
+        resetToPrimaryAlphabetScreen()
         updateAutoCapitalization()
         refreshPredictions()
     }
@@ -923,27 +1098,31 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
     private fun handleShiftTap() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastShiftTapMs < 320L) {
-            shiftMode = ShiftMode.CAPS_LOCK
+            shiftMode = ShiftState.CAPS_LOCK
             lastShiftTapMs = 0L
             return
         }
         lastShiftTapMs = now
         shiftMode = when (shiftMode) {
-            ShiftMode.NORMAL -> ShiftMode.SINGLE
-            ShiftMode.SINGLE, ShiftMode.CAPS_LOCK -> ShiftMode.NORMAL
+            ShiftMode.NORMAL -> ShiftState.ONCE
+            ShiftMode.SINGLE, ShiftMode.CAPS_LOCK -> ShiftState.OFF
         }
     }
 
     private fun handleSpaceTap() {
         val ic = currentInputConnection ?: return
         val now = SystemClock.elapsedRealtime()
-        if (currentSettings.doubleSpacePeriod && now - lastSpaceTapMs < 300L) {
-            val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
+        // Double-space period within 350ms after an alphanumeric character
+        if (currentSettings.doubleSpacePeriod && now - lastSpaceTapMs <= 350L) {
+            val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
             if (before.endsWith(" ") && before.length >= 2 && before[before.length - 2].isLetterOrDigit()) {
+                ic.beginBatchEdit()
                 ic.deleteSurroundingText(1, 0)
                 ic.commitText(". ", 1)
+                ic.endBatchEdit()
                 lastSpaceTapMs = 0L
-                updateAutoCapitalization()
+                shiftMode = if (currentSettings.autoCapitalize) ShiftState.ONCE else ShiftState.OFF
+                refreshPredictions()
                 return
             }
         }
@@ -966,6 +1145,28 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
             }
         }
+        updateAutoCapitalization()
+        refreshPredictions()
+    }
+
+    private fun deletePrecedingWord() {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            ic.commitText("", 1)
+        } else {
+            val before = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+            if (before.isNotEmpty()) {
+                var idx = before.length
+                while (idx > 0 && before[idx - 1].isWhitespace()) idx--
+                while (idx > 0 && !before[idx - 1].isWhitespace()) idx--
+                val count = before.length - idx
+                if (count > 0) {
+                    ic.deleteSurroundingText(count, 0)
+                }
+            }
+        }
+        triggerFeedback(KeyAudioKind.BACKSPACE)
         updateAutoCapitalization()
         refreshPredictions()
     }
@@ -1007,7 +1208,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
         }
-        hapticManager.perform(HapticKind.CLICK, currentSettings.hapticEnabled, currentSettings.hapticStrength * 0.45f)
+        hapticManager.perform(HapticKind.TICK, currentSettings.hapticEnabled, currentSettings.hapticStrength)
     }
 
     private fun handleEnterAction() {
@@ -1026,12 +1227,13 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
                 }
                 updateAutoCapitalization()
+                refreshPredictions()
             }
         }
     }
 
     private fun updateAutoCapitalization() {
-        if (!currentSettings.autoCapitalize || shiftMode == ShiftMode.CAPS_LOCK) return
+        if (!currentSettings.autoCapitalize || shiftMode == ShiftState.CAPS_LOCK) return
         val ic = currentInputConnection ?: return
         val caps = ic.getCursorCapsMode(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         val before = ic.getTextBeforeCursor(3, 0)?.toString() ?: ""
@@ -1040,26 +1242,8 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
             before.endsWith("\\n") ||
             Regex("[.!?]\\\\s+$").containsMatchIn(before)
 
-        if (shouldCap && shiftMode == ShiftMode.NORMAL) {
-            shiftMode = ShiftMode.SINGLE
-        }
-    }
-
-    private fun captureClipboardItem() {
-        if (currentSettings.incognitoMode) return
-        val clip = clipboardManager.primaryClip ?: return
-        if (clip.itemCount == 0) return
-        val text = clip.getItemAt(0).coerceToText(this)?.toString()?.trim().orEmpty()
-        if (text.isEmpty()) return
-
-        if (clipboardHistory.any { it.text == text }) return
-        clipboardHistory.add(
-            0,
-            ClipboardEntry(id = ++clipSeqId, text = text, timestampMs = System.currentTimeMillis(), pinned = false),
-        )
-        while (clipboardHistory.size > 15) {
-            val unpinnedIdx = clipboardHistory.indexOfLast { !it.pinned }
-            if (unpinnedIdx >= 0) clipboardHistory.removeAt(unpinnedIdx) else break
+        if (shouldCap && shiftMode == ShiftState.OFF) {
+            shiftMode = ShiftState.ONCE
         }
     }
 
@@ -1067,8 +1251,9 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)?.toString().orEmpty()
         if (selected.isEmpty()) return
-        val transformed = com.typecraft.ime.nlp.WritingAssistEngine.apply(selected, action)
+        val transformed = WritingAssistEngine.apply(selected, action)
         ic.commitText(transformed, 1)
+        refreshPredictions()
     }
 
     private fun applyPreferenceUpdate(key: String, value: Any) {
@@ -1154,8 +1339,8 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
         predictionEngine.recordWordUsage(word)
         triggerFeedback(KeyAudioKind.LETTER)
         recordKeystroke(word.length + 1)
-        if (shiftMode == ShiftMode.SINGLE) {
-            shiftMode = ShiftMode.NORMAL
+        if (shiftMode == ShiftState.ONCE) {
+            shiftMode = ShiftState.OFF
         }
         updateAutoCapitalization()
         refreshPredictions()
@@ -1203,3 +1388,4 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
 `,
   },
 ];
+

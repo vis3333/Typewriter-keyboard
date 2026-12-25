@@ -2,12 +2,24 @@ package com.typecraft.ime.model
 
 import android.view.inputmethod.EditorInfo
 
-enum class KeyboardLayout {
-    QWERTY,
+enum class KeyboardLayer {
+    ALPHABET,
     SYMBOLS,
     EXTENDED,
     NUMPAD,
 }
+
+enum class ToolbarDrawer {
+    NONE,
+    THEMES,
+    CLIPBOARD,
+    EMOJI,
+    ASSIST,
+    EDIT,
+    SETTINGS,
+}
+
+typealias KeyboardLayout = KeyboardLayer
 
 enum class DisplayMode(val id: String, val label: String) {
     STANDARD("standard", "Standard"),
@@ -38,6 +50,12 @@ enum class ShiftMode {
     NORMAL,
     SINGLE,
     CAPS_LOCK,
+}
+
+object ShiftState {
+    val OFF: ShiftMode = ShiftMode.NORMAL
+    val ONCE: ShiftMode = ShiftMode.SINGLE
+    val CAPS_LOCK: ShiftMode = ShiftMode.CAPS_LOCK
 }
 
 enum class EnterActionType {
@@ -72,6 +90,8 @@ data class ClipboardEntry(
 )
 
 object KeyboardLayouts {
+    val topRowDigits: List<String> = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+
     val qwertyRows: List<List<String>> = listOf(
         listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
         listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),

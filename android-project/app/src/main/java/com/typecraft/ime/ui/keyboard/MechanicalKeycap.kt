@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,9 +67,12 @@ fun MechanicalKeycap(
     showPopup: Boolean = true,
     showAltHints: Boolean = true,
     altHintOverride: String? = null,
+    longPressDigit: String? = null,
+    resetToken: Int = 0,
     longPressDelayMs: Long = 360L,
     onPressStart: () -> Unit = {},
     onTrigger: (overrideChar: String?) -> Unit,
+    onSwipeLeft: (() -> Unit)? = null,
     onCustomLongPress: (() -> Unit)? = null,
     onLongPressRepeatStart: (() -> Unit)? = null,
     onLongPressRepeatEnd: (() -> Unit)? = null,
@@ -79,10 +83,21 @@ fun MechanicalKeycap(
 
     var isPressed by remember { mutableStateOf(false) }
     var showAltMenu by remember { mutableStateOf(false) }
+    var longPressDigitActive by remember { mutableStateOf(false) }
     var selectedAltIndex by remember { mutableIntStateOf(0) }
     var longPressTriggered by remember { mutableStateOf(false) }
     var repeatActive by remember { mutableStateOf(false) }
     var longPressJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(resetToken) {
+        longPressJob?.cancel()
+        longPressJob = null
+        isPressed = false
+        showAltMenu = false
+        longPressDigitActive = false
+        longPressTriggered = false
+        repeatActive = false
+    }
 
     val targetOffsetY by animateDpAsState(
         targetValue = if (isPressed) 3.dp else 0.dp,
@@ -118,28 +133,43 @@ fun MechanicalKeycap(
 
     val latestOnPressStart by rememberUpdatedState(onPressStart)
     val latestOnTrigger by rememberUpdatedState(onTrigger)
+    val latestOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
     val latestOnCustomLongPress by rememberUpdatedState(onCustomLongPress)
     val latestOnRepeatStart by rememberUpdatedState(onLongPressRepeatStart)
     val latestOnRepeatEnd by rememberUpdatedState(onLongPressRepeatEnd)
     val latestAlternates by rememberUpdatedState(alternates)
+    val latestLongPressDigit by rememberUpdatedState(longPressDigit)
     val latestDelayMs by rememberUpdatedState(longPressDelayMs)
 
     val cornerRadius = theme.cornerRadiusDp.dp
+    val swipeLeftThresholdPx = with(density) { 28.dp.toPx() }
 
     Box(
         modifier = modifier
             .height(keyHeight + 4.dp)
-            .pointerInput(label, onLongPressRepeatStart != null, onCustomLongPress != null) {
+            .pointerInput(
+                label,
+                onLongPressRepeatStart != null,
+                onCustomLongPress != null,
+                onSwipeLeft != null,
+                longPressDigit != null,
+            ) {
                 awaitPointerEventScope {
+                    var pressStartX = 0f
+                    var swipedLeft = false
                     while (true) {
                         val event = awaitPointerEvent()
                         val altList = latestAlternates
+                        val lpDigit = latestLongPressDigit
                         val altMenuWidthPx = with(density) { (altList.size * 38).dp.toPx() }
                         when (event.type) {
                             PointerEventType.Press -> {
                                 isPressed = true
                                 longPressTriggered = false
+                                longPressDigitActive = false
+                                swipedLeft = false
                                 selectedAltIndex = 0
+                                pressStartX = event.changes.firstOrNull()?.position?.x ?: 0f
                                 latestOnPressStart()
 
                                 longPressJob?.cancel()
@@ -156,6 +186,12 @@ fun MechanicalKeycap(
                                         longPressTriggered = true
                                         latestOnCustomLongPress?.invoke()
                                     }
+                                } else if (lpDigit != null) {
+                                    longPressJob = scope.launch {
+                                        delay(latestDelayMs)
+                                        longPressTriggered = true
+                                        longPressDigitActive = true
+                                    }
                                 } else if (altList.isNotEmpty()) {
                                     longPressJob = scope.launch {
                                         delay(latestDelayMs)
@@ -166,8 +202,18 @@ fun MechanicalKeycap(
                             }
 
                             PointerEventType.Move -> {
-                                if (showAltMenu && altList.isNotEmpty()) {
-                                    val x = event.changes.firstOrNull()?.position?.x ?: 0f
+                                val x = event.changes.firstOrNull()?.position?.x ?: pressStartX
+                                if (latestOnSwipeLeft != null && !swipedLeft && isPressed && (pressStartX - x) >= swipeLeftThresholdPx) {
+                                    swipedLeft = true
+                                    longPressTriggered = true
+                                    longPressJob?.cancel()
+                                    longPressJob = null
+                                    if (repeatActive) {
+                                        repeatActive = false
+                                        latestOnRepeatEnd?.invoke()
+                                    }
+                                    latestOnSwipeLeft?.invoke()
+                                } else if (showAltMenu && altList.isNotEmpty()) {
                                     val normalized = ((x + altMenuWidthPx / 2f) / altMenuWidthPx).coerceIn(0f, 0.999f)
                                     selectedAltIndex = (normalized * altList.size).toInt()
                                         .coerceIn(0, altList.lastIndex)
@@ -178,9 +224,14 @@ fun MechanicalKeycap(
                                 longPressJob?.cancel()
                                 longPressJob = null
                                 isPressed = false
-                                if (repeatActive) {
+                                if (swipedLeft) {
+                                    swipedLeft = false
+                                } else if (repeatActive) {
                                     repeatActive = false
                                     latestOnRepeatEnd?.invoke()
+                                } else if (longPressDigitActive && lpDigit != null) {
+                                    longPressDigitActive = false
+                                    latestOnTrigger(lpDigit)
                                 } else if (showAltMenu && altList.isNotEmpty()) {
                                     val picked = altList[selectedAltIndex]
                                     showAltMenu = false
@@ -245,7 +296,7 @@ fun MechanicalKeycap(
                 )
             }
 
-            val hint = altHintOverride ?: if (alternates.isNotEmpty() && variant == KeyVariant.DEFAULT) alternates.first() else null
+            val hint = altHintOverride ?: longPressDigit ?: if (alternates.isNotEmpty() && variant == KeyVariant.DEFAULT) alternates.first() else null
             if (showAltHints && hint != null) {
                 Text(
                     text = hint,
@@ -258,8 +309,9 @@ fun MechanicalKeycap(
             }
         }
 
-        // Floating Key Popup Preview
-        if (isPressed && showPopup && popupText != null && !showAltMenu) {
+        // Floating Key Popup Preview (also displays held top-row digit)
+        val activePopupText = if (longPressDigitActive && longPressDigit != null) longPressDigit else popupText
+        if (isPressed && (showPopup || longPressDigitActive) && activePopupText != null && !showAltMenu) {
             val yOffsetPx = with(density) { -((keyHeight + 14.dp).roundToPx()) }
             Popup(
                 alignment = Alignment.TopCenter,
@@ -272,13 +324,13 @@ fun MechanicalKeycap(
                         .shadow(8.dp, RoundedCornerShape(10.dp))
                         .clip(RoundedCornerShape(10.dp))
                         .background(theme.popupBg)
-                        .border(1.dp, theme.popupBorder, RoundedCornerShape(10.dp))
+                        .border(1.dp, if (longPressDigitActive) theme.accentFace else theme.popupBorder, RoundedCornerShape(10.dp))
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = popupText,
-                        color = theme.popupText,
+                        text = activePopupText,
+                        color = if (longPressDigitActive) theme.accentFace else theme.popupText,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = theme.fontFamily,

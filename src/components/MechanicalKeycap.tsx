@@ -15,6 +15,7 @@ interface MechanicalKeycapProps {
   showPopup?: boolean;
   showAltHints?: boolean;
   altHintOverride?: string;
+  longPressDigit?: string;
   longPressDelayMs?: number;
   highContrast?: boolean;
   effectOverride?: KeysCafeEffect;
@@ -22,6 +23,7 @@ interface MechanicalKeycapProps {
   ariaLabel: string;
   onPressStart?: () => void;
   onTrigger: (overrideChar?: string) => void;
+  onSwipeLeft?: () => void;
   onCustomLongPress?: () => void;
   onLongPressRepeatStart?: () => void;
   onLongPressRepeatEnd?: () => void;
@@ -51,6 +53,7 @@ export function MechanicalKeycap({
   showPopup = true,
   showAltHints = true,
   altHintOverride,
+  longPressDigit,
   longPressDelayMs = 360,
   highContrast = false,
   effectOverride,
@@ -58,6 +61,7 @@ export function MechanicalKeycap({
   ariaLabel,
   onPressStart,
   onTrigger,
+  onSwipeLeft,
   onCustomLongPress,
   onLongPressRepeatStart,
   onLongPressRepeatEnd,
@@ -65,6 +69,7 @@ export function MechanicalKeycap({
 }: MechanicalKeycapProps) {
   const [pressed, setPressed] = useState(false);
   const [showAltMenu, setShowAltMenu] = useState(false);
+  const [longPressDigitActive, setLongPressDigitActive] = useState(false);
   const [activeAltIndex, setActiveAltIndex] = useState(0);
   const [burstId, setBurstId] = useState(0);
   const [motionClass, setMotionClass] = useState('');
@@ -73,15 +78,19 @@ export function MechanicalKeycap({
   const motionTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
   const repeatActiveRef = useRef(false);
+  const pressStartXRef = useRef<number>(0);
+  const swipedLeftRef = useRef(false);
   const altContainerRef = useRef<HTMLDivElement | null>(null);
 
   const onTriggerRef = useRef(onTrigger);
   const onPressStartRef = useRef(onPressStart);
+  const onSwipeLeftRef = useRef(onSwipeLeft);
   const onCustomLongPressRef = useRef(onCustomLongPress);
   const onLongPressRepeatStartRef = useRef(onLongPressRepeatStart);
   const onLongPressRepeatEndRef = useRef(onLongPressRepeatEnd);
   onTriggerRef.current = onTrigger;
   onPressStartRef.current = onPressStart;
+  onSwipeLeftRef.current = onSwipeLeft;
   onCustomLongPressRef.current = onCustomLongPress;
   onLongPressRepeatStartRef.current = onLongPressRepeatStart;
   onLongPressRepeatEndRef.current = onLongPressRepeatEnd;
@@ -150,6 +159,9 @@ export function MechanicalKeycap({
 
     setPressed(true);
     longPressTriggeredRef.current = false;
+    setLongPressDigitActive(false);
+    swipedLeftRef.current = false;
+    pressStartXRef.current = e.clientX;
     setActiveAltIndex(0);
     onPressStartRef.current?.();
     fireEffect();
@@ -166,6 +178,11 @@ export function MechanicalKeycap({
         longPressTriggeredRef.current = true;
         onCustomLongPressRef.current?.();
       }, longPressDelayMs);
+    } else if (longPressDigit) {
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTriggeredRef.current = true;
+        setLongPressDigitActive(true);
+      }, longPressDelayMs);
     } else if (alternates && alternates.length > 0 && !disablePointerCapture) {
       longPressTimerRef.current = window.setTimeout(() => {
         longPressTriggeredRef.current = true;
@@ -175,6 +192,23 @@ export function MechanicalKeycap({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (
+      onSwipeLeftRef.current &&
+      !swipedLeftRef.current &&
+      pressed &&
+      pressStartXRef.current - e.clientX >= 28
+    ) {
+      swipedLeftRef.current = true;
+      longPressTriggeredRef.current = true;
+      clearTimers();
+      if (repeatActiveRef.current) {
+        repeatActiveRef.current = false;
+        onLongPressRepeatEndRef.current?.();
+      }
+      onSwipeLeftRef.current();
+      return;
+    }
+
     if (!showAltMenu || !alternates || alternates.length === 0 || !altContainerRef.current) return;
     const rect = altContainerRef.current.getBoundingClientRect();
     const relX = e.clientX - rect.left;
@@ -184,10 +218,23 @@ export function MechanicalKeycap({
 
   const releasePointer = (commit: boolean) => {
     clearTimers();
+    if (swipedLeftRef.current) {
+      swipedLeftRef.current = false;
+      setPressed(false);
+      return;
+    }
+
     if (repeatActiveRef.current) {
       repeatActiveRef.current = false;
       onLongPressRepeatEndRef.current?.();
       setPressed(false);
+      return;
+    }
+
+    if (longPressDigitActive && longPressDigit) {
+      setLongPressDigitActive(false);
+      setPressed(false);
+      if (commit) onTriggerRef.current(longPressDigit);
       return;
     }
 
@@ -213,25 +260,27 @@ export function MechanicalKeycap({
         ? 'transform 40ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 40ms cubic-bezier(0.2, 0.8, 0.2, 1)'
         : 'transform 120ms cubic-bezier(0.22, 1.35, 0.36, 1), box-shadow 120ms cubic-bezier(0.22, 1.35, 0.36, 1)';
 
-  const hintLabel = altHintOverride ?? (alternates && alternates.length > 0 ? alternates[0] : '');
+  const hintLabel =
+    altHintOverride ?? longPressDigit ?? (alternates && alternates.length > 0 ? alternates[0] : '');
+  const activePopupText = longPressDigitActive && longPressDigit ? longPressDigit : popupText;
 
   return (
     <div
       className={`relative select-none touch-none ${className}`}
       style={{ flexGrow, flexBasis: 0, minWidth: 0 }}
     >
-      {pressed && showPopup && popupText && !showAltMenu && (
+      {pressed && (showPopup || longPressDigitActive) && activePopupText && !showAltMenu && (
         <div
           aria-hidden="true"
           className="animate-key-popup pointer-events-none absolute -top-14 left-1/2 z-40 flex h-12 min-w-[44px] items-center justify-center rounded-xl px-3 text-xl font-semibold shadow-lg"
           style={{
             backgroundColor: theme.popupBg,
-            color: theme.popupText,
-            border: `1px solid ${theme.popupBorder}`,
+            color: longPressDigitActive ? theme.accentFace : theme.popupText,
+            border: `1px solid ${longPressDigitActive ? theme.accentFace : theme.popupBorder}`,
             fontFamily: theme.keyFontFamily,
           }}
         >
-          {popupText}
+          {activePopupText}
         </div>
       )}
 
