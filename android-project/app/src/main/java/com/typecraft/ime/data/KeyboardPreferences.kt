@@ -40,11 +40,22 @@ data class KeyboardSettings(
     val hapticStrength: Float = 0.75f,
     val keyHeightDp: Int = 52,
     val showKeyPopup: Boolean = true,
+    val showAltHints: Boolean = true,
     val showNumberRow: Boolean = true,
     val showSuggestions: Boolean = true,
+    val spellCheckEnabled: Boolean = true,
     val autoCorrect: Boolean = true,
     val autoCapitalize: Boolean = true,
     val doubleSpacePeriod: Boolean = true,
+    val autoSpaceAfterPunctuation: Boolean = false,
+    val emojiButtonEnabled: Boolean = true,
+    val cursorScrubEnabled: Boolean = true,
+    val incognitoMode: Boolean = false,
+    val longPressDelayMs: Int = 360,
+    val settingsLongPressKey: String = "comma",
+    val spaceLongPressAction: String = "voice",
+    val displayMode: String = "standard",
+    val layoutVariant: String = "qwerty",
 )
 
 class KeyboardPreferencesRepository(private val context: Context) {
@@ -59,11 +70,22 @@ class KeyboardPreferencesRepository(private val context: Context) {
         val HAPTIC_STRENGTH = floatPreferencesKey("haptic_strength")
         val KEY_HEIGHT_DP = intPreferencesKey("key_height_dp")
         val SHOW_KEY_POPUP = booleanPreferencesKey("show_key_popup")
+        val SHOW_ALT_HINTS = booleanPreferencesKey("show_alt_hints")
         val SHOW_NUMBER_ROW = booleanPreferencesKey("show_number_row")
         val SHOW_SUGGESTIONS = booleanPreferencesKey("show_suggestions")
+        val SPELL_CHECK_ENABLED = booleanPreferencesKey("spell_check_enabled")
         val AUTO_CORRECT = booleanPreferencesKey("auto_correct")
         val AUTO_CAPITALIZE = booleanPreferencesKey("auto_capitalize")
         val DOUBLE_SPACE_PERIOD = booleanPreferencesKey("double_space_period")
+        val AUTO_SPACE_PUNCT = booleanPreferencesKey("auto_space_after_punctuation")
+        val EMOJI_BUTTON_ENABLED = booleanPreferencesKey("emoji_button_enabled")
+        val CURSOR_SCRUB_ENABLED = booleanPreferencesKey("cursor_scrub_enabled")
+        val INCOGNITO_MODE = booleanPreferencesKey("incognito_mode")
+        val LONG_PRESS_DELAY_MS = intPreferencesKey("long_press_delay_ms")
+        val SETTINGS_LONG_PRESS_KEY = stringPreferencesKey("settings_long_press_key")
+        val SPACE_LONG_PRESS_ACTION = stringPreferencesKey("space_long_press_action")
+        val DISPLAY_MODE = stringPreferencesKey("display_mode")
+        val LAYOUT_VARIANT = stringPreferencesKey("layout_variant")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = context.keyboardDataStore.data.map { prefs ->
@@ -83,11 +105,22 @@ class KeyboardPreferencesRepository(private val context: Context) {
             hapticStrength = (prefs[Keys.HAPTIC_STRENGTH] ?: 0.75f).coerceIn(0f, 1f),
             keyHeightDp = (prefs[Keys.KEY_HEIGHT_DP] ?: 52).coerceIn(42, 64),
             showKeyPopup = prefs[Keys.SHOW_KEY_POPUP] ?: true,
+            showAltHints = prefs[Keys.SHOW_ALT_HINTS] ?: true,
             showNumberRow = prefs[Keys.SHOW_NUMBER_ROW] ?: true,
             showSuggestions = prefs[Keys.SHOW_SUGGESTIONS] ?: true,
+            spellCheckEnabled = prefs[Keys.SPELL_CHECK_ENABLED] ?: true,
             autoCorrect = prefs[Keys.AUTO_CORRECT] ?: true,
             autoCapitalize = prefs[Keys.AUTO_CAPITALIZE] ?: true,
             doubleSpacePeriod = prefs[Keys.DOUBLE_SPACE_PERIOD] ?: true,
+            autoSpaceAfterPunctuation = prefs[Keys.AUTO_SPACE_PUNCT] ?: false,
+            emojiButtonEnabled = prefs[Keys.EMOJI_BUTTON_ENABLED] ?: true,
+            cursorScrubEnabled = prefs[Keys.CURSOR_SCRUB_ENABLED] ?: true,
+            incognitoMode = prefs[Keys.INCOGNITO_MODE] ?: false,
+            longPressDelayMs = (prefs[Keys.LONG_PRESS_DELAY_MS] ?: 360).coerceIn(200, 600),
+            settingsLongPressKey = prefs[Keys.SETTINGS_LONG_PRESS_KEY] ?: "comma",
+            spaceLongPressAction = prefs[Keys.SPACE_LONG_PRESS_ACTION] ?: "voice",
+            displayMode = prefs[Keys.DISPLAY_MODE] ?: "standard",
+            layoutVariant = prefs[Keys.LAYOUT_VARIANT] ?: "qwerty",
         )
     }
 
@@ -130,11 +163,67 @@ class KeyboardPreferencesRepository(private val context: Context) {
         context.keyboardDataStore.edit { it[Keys.SHOW_KEY_POPUP] = show }
     }
 
+    suspend fun setShowAltHints(show: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.SHOW_ALT_HINTS] = show }
+    }
+
+    suspend fun setShowNumberRow(show: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.SHOW_NUMBER_ROW] = show }
+    }
+
+    suspend fun setShowSuggestions(show: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.SHOW_SUGGESTIONS] = show }
+    }
+
+    suspend fun setSpellCheckEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.SPELL_CHECK_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoCorrect(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.AUTO_CORRECT] = enabled }
+    }
+
     suspend fun setAutoCapitalize(enabled: Boolean) {
         context.keyboardDataStore.edit { it[Keys.AUTO_CAPITALIZE] = enabled }
     }
 
     suspend fun setDoubleSpacePeriod(enabled: Boolean) {
         context.keyboardDataStore.edit { it[Keys.DOUBLE_SPACE_PERIOD] = enabled }
+    }
+
+    suspend fun setAutoSpaceAfterPunctuation(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.AUTO_SPACE_PUNCT] = enabled }
+    }
+
+    suspend fun setEmojiButtonEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.EMOJI_BUTTON_ENABLED] = enabled }
+    }
+
+    suspend fun setCursorScrubEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.CURSOR_SCRUB_ENABLED] = enabled }
+    }
+
+    suspend fun setIncognitoMode(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.INCOGNITO_MODE] = enabled }
+    }
+
+    suspend fun setLongPressDelayMs(delayMs: Int) {
+        context.keyboardDataStore.edit { it[Keys.LONG_PRESS_DELAY_MS] = delayMs.coerceIn(200, 600) }
+    }
+
+    suspend fun setSettingsLongPressKey(keyId: String) {
+        context.keyboardDataStore.edit { it[Keys.SETTINGS_LONG_PRESS_KEY] = keyId }
+    }
+
+    suspend fun setSpaceLongPressAction(actionId: String) {
+        context.keyboardDataStore.edit { it[Keys.SPACE_LONG_PRESS_ACTION] = actionId }
+    }
+
+    suspend fun setDisplayMode(modeId: String) {
+        context.keyboardDataStore.edit { it[Keys.DISPLAY_MODE] = modeId }
+    }
+
+    suspend fun setLayoutVariant(layoutId: String) {
+        context.keyboardDataStore.edit { it[Keys.LAYOUT_VARIANT] = layoutId }
     }
 }

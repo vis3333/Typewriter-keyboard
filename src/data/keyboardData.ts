@@ -10,9 +10,21 @@ export type KeysCafeEffect = 'none' | 'ripple' | 'splatter' | 'spark' | 'pulse';
 
 export type KeyMotionEffect = 'classic' | 'bouncy' | 'jiggle' | 'pop';
 
-export type KeyboardLayoutVariant = 'qwerty' | 'azerty' | 'qwertz' | 'dvorak';
+export type KeyboardLayoutVariant = 'qwerty' | 'azerty' | 'qwertz' | 'dvorak' | 'colemak';
 
-export type KeyboardMode = 'letters' | 'symbols' | 'extended';
+export type KeyboardDisplayMode = 'standard' | 'one_hand_left' | 'one_hand_right' | 'split' | 'floating';
+
+export type SpaceLongPressAction =
+  | 'voice'
+  | 'writing_assist'
+  | 'language'
+  | 'cursor'
+  | 'settings'
+  | 'emoji';
+
+export type SettingsLongPressKey = 'comma' | 'period' | 'symbols' | 'space' | 'none';
+
+export type KeyboardMode = 'letters' | 'symbols' | 'extended' | 'numpad';
 
 export type ShiftMode = 'normal' | 'single' | 'caps';
 
@@ -174,7 +186,7 @@ export function buildSkinFromSeed(seed: CompactSkinSeed): KeyboardThemeSpec {
 
 // 54 curated inbuilt skins inspired by Vintage Mechanical, iOS, Android Material You, Samsung Good Lock Keys Cafe, and Studio/Cyber themes.
 const SKIN_SEEDS: CompactSkinSeed[] = [
-  // ── Vintage & Mechanical (8) ────────────────────────────────────────────────
+  // Vintage & Mechanical (8)
   { id: 'olivetti', name: '1950s Olivetti Cream', era: 'Ivrea, 1954', category: 'Vintage & Mech', summary: 'Warm ivory caps, charcoal legends, crimson return accent.', deckBg: '#DFD9CC', keyFace: '#F6F2E8', keyBevel: '#BCB3A1', keyText: '#221F1A', modifierFace: '#CFC8B8', accentFace: '#C2312B', font: 'serif', effect: 'none', motion: 'classic' },
   { id: 'macintosh', name: 'Retro Macintosh 1984', era: 'Cupertino, 1984', category: 'Vintage & Mech', summary: 'Putty-beige caps with sculpted dish and italic legends.', deckBg: '#C8C5BA', keyFace: '#EAE6DA', keyBevel: '#9F9A8B', keyText: '#1E1E1D', modifierFace: '#D5D0C3', accentFace: '#3E4756', italic: true, effect: 'none', motion: 'classic' },
   { id: 'ibm_model_m', name: 'IBM Model M', era: 'Lexington, 1985', category: 'Vintage & Mech', summary: 'Buckling-spring pearl and pebble PBT industrial caps.', deckBg: '#CFCAC0', keyFace: '#E9E6DC', keyBevel: '#9E998E', keyText: '#1F1F1F', modifierFace: '#BEB9AF', accentFace: '#0062A3', font: 'mono', radiusPx: 7 },
@@ -184,7 +196,7 @@ const SKIN_SEEDS: CompactSkinSeed[] = [
   { id: 'commodore_64', name: 'Commodore 64', era: 'West Chester, 1982', category: 'Vintage & Mech', summary: 'Classic breadbox taupe with chocolate brown legends.', deckBg: '#9B9284', keyFace: '#4B3E33', keyBevel: '#2C231C', keyText: '#F0E7D8', modifierFace: '#3D3127', accentFace: '#6C5EB5', font: 'mono', radiusPx: 6 },
   { id: 'gameboy_dmg', name: 'Game Boy DMG-01', era: 'Kyoto, 1989', category: 'Vintage & Mech', summary: 'Retro grey housing with berry-magenta A/B accents.', deckBg: '#C4C4BC', keyFace: '#E2E1D9', keyBevel: '#96958D', keyText: '#2C2B3B', modifierFace: '#B6B6AD', accentFace: '#9D2256', font: 'mono', radiusPx: 9 },
 
-  // ── iOS Inspired (10) ───────────────────────────────────────────────────────
+  // iOS Inspired (10)
   { id: 'ios_light', name: 'iOS Classic Light', era: 'iOS Style', category: 'iOS Inspired', summary: 'Crisp cool silver tray with pure white rounded keys.', deckBg: '#D1D5DB', keyFace: '#FFFFFF', keyBevel: '#9CA3AF', keyText: '#111827', modifierFace: '#ADB5C2', accentFace: '#007AFF', radiusPx: 7 },
   { id: 'ios_dark', name: 'iOS Classic Dark', era: 'iOS Style', category: 'iOS Inspired', summary: 'Graphite frosted deck with crisp soft-white keys.', deckBg: '#1C1C1E', keyFace: '#4A4A4D', keyBevel: '#121213', keyText: '#FFFFFF', modifierFace: '#2C2C2E', accentFace: '#0A84FF', radiusPx: 7 },
   { id: 'ios_liquid_light', name: 'iOS Liquid Glass Light', era: 'Liquid Glass', category: 'iOS Inspired', summary: 'Translucent crystalline frosted keys with sky sheen.', deckBg: '#DDE8F5', keyFace: '#FFFFFF', keyBevel: '#A5B8D0', keyText: '#0F172A', modifierFace: '#CBD8EA', accentFace: '#007AFF', glass: true, radiusPx: 12, effect: 'ripple', motion: 'bouncy' },
@@ -196,7 +208,7 @@ const SKIN_SEEDS: CompactSkinSeed[] = [
   { id: 'midnight_velvet', name: 'Midnight Velvet', era: 'iOS Style', category: 'iOS Inspired', summary: 'Deep navy-black chassis with subtle indigo reflection.', deckBg: '#121622', keyFace: '#252B3B', keyBevel: '#0A0D14', keyText: '#E8ECF4', modifierFace: '#1B202E', accentFace: '#5E5CE6', radiusPx: 9 },
   { id: 'dynamic_obsidian', name: 'Dynamic Island', era: 'iOS Style', category: 'iOS Inspired', summary: 'Pure pill-rounded OLED keys with electric blue action.', deckBg: '#08080A', keyFace: '#1E1E22', keyBevel: '#020203', keyText: '#FFFFFF', modifierFace: '#141417', accentFace: '#0A84FF', radiusPx: 14 },
 
-  // ── Android & Material You (10) ─────────────────────────────────────────────
+  // Android & Material You (10)
   { id: 'pixel_porcelain', name: 'Pixel Porcelain', era: 'Material You', category: 'Android & Material', summary: 'Airy warm-white pill caps with slate modifier bars.', deckBg: '#E6E2DA', keyFace: '#FAF9F6', keyBevel: '#BEB9AE', keyText: '#1F1F1F', modifierFace: '#D6D1C7', accentFace: '#3B5F41', radiusPx: 14 },
   { id: 'pixel_hazel', name: 'Pixel Hazel', era: 'Material You', category: 'Android & Material', summary: 'Soft olive-slate Material You tonal surfaces.', deckBg: '#232824', keyFace: '#343C36', keyBevel: '#151916', keyText: '#E6EFE7', modifierFace: '#2B322C', accentFace: '#89B890', accentText: '#142416', radiusPx: 14 },
   { id: 'material_sage', name: 'Material Sage', era: 'Dynamic Color', category: 'Android & Material', summary: 'Botanical eucalyptus palette from Android wallpaper themes.', deckBg: '#D4E1D6', keyFace: '#F2F7F3', keyBevel: '#A2B9A6', keyText: '#1B2E20', modifierFace: '#BED2C1', accentFace: '#2F6F4E', radiusPx: 14 },
@@ -208,7 +220,7 @@ const SKIN_SEEDS: CompactSkinSeed[] = [
   { id: 'oneplus_red', name: 'OnePlus Alert Red', era: 'OxygenOS', category: 'Android & Material', summary: 'Matte tungsten grey paired with unmistakable alert red.', deckBg: '#161618', keyFace: '#2B2B30', keyBevel: '#0B0B0D', keyText: '#F4F4F5', modifierFace: '#202024', accentFace: '#EB0028', radiusPx: 8 },
   { id: 'nothing_dot', name: 'Nothing Dot Matrix', era: 'London, 2024', category: 'Android & Material', summary: 'Stark monochrome minimal keys with red accent dot feel.', deckBg: '#EFEFED', keyFace: '#FFFFFF', keyBevel: '#BDBDB9', keyText: '#111111', modifierFace: '#DCDCDA', accentFace: '#D71920', font: 'mono', radiusPx: 16 },
 
-  // ── Samsung Good Lock · Keys Cafe (12) ──────────────────────────────────────
+  // Samsung Good Lock · Keys Cafe (12)
   { id: 'kc_neon_wave', name: 'Keys Cafe Neon Wave', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Electric cyan-pink splash with fireworks tap effect.', deckBg: '#101022', keyFace: '#1C1D3A', keyBevel: '#090914', keyText: '#7CEEFF', modifierFace: '#2A1842', accentFace: '#FF3E9D', glow: '#38F2FF', effect: 'spark', motion: 'bouncy', trailColor: '#38F2FF', radiusPx: 12 },
   { id: 'kc_mint_sorbet', name: 'Keys Cafe Mint Sorbet', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Cool pastel mint keys with rippling water effect.', deckBg: '#C8EFE6', keyFace: '#F2FCFA', keyBevel: '#86C9BA', keyText: '#11423A', modifierFace: '#ACE2D5', accentFace: '#0FA38A', effect: 'ripple', motion: 'pop', trailColor: '#0FA38A', radiusPx: 14 },
   { id: 'kc_bubblegum', name: 'Keys Cafe Bubblegum', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Playful pink pastel caps with jiggle tap motion.', deckBg: '#FFD3E3', keyFace: '#FFF2F7', keyBevel: '#DF95B0', keyText: '#57132D', modifierFace: '#F9B7CF', accentFace: '#E11D74', effect: 'splatter', motion: 'jiggle', trailColor: '#E11D74', radiusPx: 15 },
@@ -222,7 +234,7 @@ const SKIN_SEEDS: CompactSkinSeed[] = [
   { id: 'kc_aurora', name: 'Keys Cafe Aurora', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Deep arctic night lit by emerald-teal northern ripples.', deckBg: '#0C1C22', keyFace: '#163038', keyBevel: '#071014', keyText: '#A7F3D0', modifierFace: '#12262D', accentFace: '#10B981', accentText: '#052E1E', glow: '#34D399', effect: 'ripple', motion: 'bouncy', trailColor: '#34D399', radiusPx: 12 },
   { id: 'kc_synthwave', name: 'Keys Cafe Synthwave', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: '80s arcade purple keys with neon magenta fireworks.', deckBg: '#190E2E', keyFace: '#2B1650', keyBevel: '#0F081C', keyText: '#FFD6F7', modifierFace: '#22113F', accentFace: '#FF2A85', glow: '#C084FC', effect: 'spark', motion: 'jiggle', trailColor: '#FF2A85', font: 'mono', radiusPx: 10 },
 
-  // ── Studio, Cyber & Cozy (14) ───────────────────────────────────────────────
+  // Studio, Cyber & Cozy (14)
   { id: 'cyberpunk', name: 'Cyberpunk Translucent', era: 'Neo-Tokyo', category: 'Studio & Cyber', summary: 'Smoked polycarbonate keys with cyan & magenta edge glow.', deckBg: '#11141E', keyFace: '#1A2132', keyBevel: '#0A0F1A', keyText: '#A5F3FC', modifierFace: '#21162E', accentFace: '#0E7490', font: 'mono', glass: true, glow: '#22D3EE', effect: 'pulse', motion: 'classic' },
   { id: 'stealth', name: 'Matte Stealth', era: 'Obsidian Series', category: 'Studio & Cyber', summary: 'Low-sheen obsidian PBT caps with signal orange Enter.', deckBg: '#151517', keyFace: '#26262A', keyBevel: '#0C0C0E', keyText: '#FAFAFA', modifierFace: '#1C1C20', accentFace: '#E65C1C' },
   { id: 'dracula', name: 'Dracula Pro', era: 'Dev Classic', category: 'Studio & Cyber', summary: 'Iconic twilight purple palette with vivid orchid accents.', deckBg: '#21222C', keyFace: '#2D3040', keyBevel: '#15161D', keyText: '#F8F8F2', modifierFace: '#262835', accentFace: '#BD93F9', accentText: '#1E1F29', font: 'mono' },
@@ -254,7 +266,6 @@ export const KEYBOARD_THEMES: Record<string, KeyboardThemeSpec> = Object.fromEnt
   BUILTIN_SKINS.map((skin) => [skin.id, skin]),
 );
 
-// Procedural harmonious palette generator (Theme Studio "Auto-Generate")
 export type AutoThemeMood = 'pastel' | 'neon' | 'vintage' | 'minimal' | 'dark_studio' | 'surprise';
 
 function hslToHex(h: number, s: number, l: number): string {
@@ -305,7 +316,6 @@ export function generateHarmoniousTheme(mood: AutoThemeMood = 'surprise'): Keybo
       radiusPx: 14,
     });
   }
-
   if (chosenMood === 'neon') {
     const glowHex = hslToHex(accentHue, 92, 62);
     return buildSkinFromSeed({
@@ -329,7 +339,6 @@ export function generateHarmoniousTheme(mood: AutoThemeMood = 'surprise'): Keybo
       radiusPx: 11,
     });
   }
-
   if (chosenMood === 'vintage') {
     const warmHue = 22 + Math.floor(Math.random() * 32);
     return buildSkinFromSeed({
@@ -350,7 +359,6 @@ export function generateHarmoniousTheme(mood: AutoThemeMood = 'surprise'): Keybo
       radiusPx: 9,
     });
   }
-
   if (chosenMood === 'minimal') {
     const neutralHue = Math.floor(Math.random() * 360);
     return buildSkinFromSeed({
@@ -371,7 +379,6 @@ export function generateHarmoniousTheme(mood: AutoThemeMood = 'surprise'): Keybo
       radiusPx: 10,
     });
   }
-
   return buildSkinFromSeed({
     id: `custom_${Date.now()}_${Math.floor(Math.random() * 999)}`,
     name: title,
@@ -407,7 +414,8 @@ export const ACCENT_ALTERNATES: Record<string, string[]> = {
   '1': ['¹', '½', '⅓'],
   '2': ['²', '⅔'],
   '3': ['³', '¾'],
-  '.': ['…', '·', '•'],
+  '.': ['…', '·', '•', '?', '!'],
+  ',': [';', ':', '"', "'"],
   '-': ['—', '–', '_'],
   '"': ['“', '”', '«', '»'],
   "'": ['‘', '’', '`'],
@@ -439,6 +447,11 @@ export const LETTER_LAYOUTS: Record<KeyboardLayoutVariant, string[][]> = {
     ['a', 'o', 'e', 'u', 'i', 'd', 'h', 't', 'n', 's'],
     ['q', 'j', 'k', 'x', 'b', 'm', 'w', 'v', 'z'],
   ],
+  colemak: [
+    ['q', 'w', 'f', 'p', 'g', 'j', 'l', 'u', 'y'],
+    ['a', 'r', 's', 't', 'd', 'h', 'n', 'e', 'i', 'o'],
+    ['z', 'x', 'c', 'v', 'b', 'k', 'm'],
+  ],
 };
 
 export const SYMBOL_ROWS: string[][] = [
@@ -453,11 +466,44 @@ export const EXTENDED_ROWS: string[][] = [
   ['%', '©', '®', '™', '✓', '[', ']'],
 ];
 
+export const NUMPAD_ROWS: string[][] = [
+  ['1', '2', '3', '+'],
+  ['4', '5', '6', '-'],
+  ['7', '8', '9', '*'],
+  ['.', '0', '/', '='],
+];
+
 export const LAYOUT_OPTIONS: Array<{ id: KeyboardLayoutVariant; label: string }> = [
   { id: 'qwerty', label: 'QWERTY' },
   { id: 'azerty', label: 'AZERTY' },
   { id: 'qwertz', label: 'QWERTZ' },
   { id: 'dvorak', label: 'Dvorak' },
+  { id: 'colemak', label: 'Colemak' },
+];
+
+export const DISPLAY_MODE_OPTIONS: Array<{ id: KeyboardDisplayMode; label: string }> = [
+  { id: 'standard', label: 'Standard' },
+  { id: 'one_hand_left', label: 'One-Hand L' },
+  { id: 'one_hand_right', label: 'One-Hand R' },
+  { id: 'split', label: 'Split' },
+  { id: 'floating', label: 'Floating' },
+];
+
+export const SPACE_LONG_PRESS_OPTIONS: Array<{ id: SpaceLongPressAction; label: string }> = [
+  { id: 'voice', label: 'Voice Typing' },
+  { id: 'writing_assist', label: 'Writing Assist' },
+  { id: 'cursor', label: 'Cursor Trackpad' },
+  { id: 'language', label: 'Switch Language' },
+  { id: 'emoji', label: 'Emoji Panel' },
+  { id: 'settings', label: 'Open Settings' },
+];
+
+export const SETTINGS_KEY_OPTIONS: Array<{ id: SettingsLongPressKey; label: string }> = [
+  { id: 'comma', label: 'Hold Comma (,)' },
+  { id: 'period', label: 'Hold Period (.)' },
+  { id: 'symbols', label: 'Hold ?123' },
+  { id: 'space', label: 'Hold Spacebar' },
+  { id: 'none', label: 'Toolbar Only' },
 ];
 
 export const ENTER_ACTION_OPTIONS: Array<{ id: EnterActionType; label: string }> = [
@@ -474,9 +520,21 @@ export const QUICK_EMOJIS: string[] = [
   '🤝', '📌', '📝', '🎙️', '☕', '🌟', '💎', '🎨', '🔊', '📱',
 ];
 
+export const KAOMOJI_LIST: string[] = [
+  '¯\\_(ツ)_/¯', '(づ｡◕‿‿◕｡)づ', '(╯°□°）╯︵ ┻━┻', '(◕‿◕)', 'ʕ•ᴥ•ʔ',
+  '(¬‿¬)', '(ಥ﹏ಥ)', '٩(◕‿◕｡)۶', '(ง •̀_•́)ง', '♥‿♥',
+  '( •_•)>⌐■-■', '(☞ﾟ∀ﾟ)☞',
+];
+
+export const FANCY_SYMBOLS: string[] = [
+  '★', '☆', '→', '←', '↑', '↓', '✓', '✕', '•', '—',
+  '…', '§', '°', '™', '©', '®', '€', '£', '¥', '₹',
+  '∞', '≈', '≠', '≤', '≥', '♪', '♫', '⌘', '⌥', '⇧',
+];
+
 export const PRACTICE_SENTENCES: string[] = [
   'The quick brown fox jumps over the lazy dog while testing every mechanical switch.',
   'Design is not just what it looks like and feels like; design is how it works.',
-  'TypeCraft brings crisp keycap acoustics, liquid glass skins, and smooth glide typing.',
-  'Remember to test numbers like 1954, 2026, and 1234567890 on both rows.',
+  'TypeCraft blends SwiftKey clipboard pinning, Gboard text editing, and Samsung Keys Cafe.',
+  'Remember to test numbers like 1954, 2026, and 1234567890 on both rows and the numpad.',
 ];

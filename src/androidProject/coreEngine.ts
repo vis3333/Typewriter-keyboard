@@ -69,11 +69,22 @@ data class KeyboardSettings(
     val hapticStrength: Float = 0.75f,
     val keyHeightDp: Int = 52,
     val showKeyPopup: Boolean = true,
+    val showAltHints: Boolean = true,
     val showNumberRow: Boolean = true,
     val showSuggestions: Boolean = true,
+    val spellCheckEnabled: Boolean = true,
     val autoCorrect: Boolean = true,
     val autoCapitalize: Boolean = true,
     val doubleSpacePeriod: Boolean = true,
+    val autoSpaceAfterPunctuation: Boolean = false,
+    val emojiButtonEnabled: Boolean = true,
+    val cursorScrubEnabled: Boolean = true,
+    val incognitoMode: Boolean = false,
+    val longPressDelayMs: Int = 360,
+    val settingsLongPressKey: String = "comma",
+    val spaceLongPressAction: String = "voice",
+    val displayMode: String = "standard",
+    val layoutVariant: String = "qwerty",
 )
 
 class KeyboardPreferencesRepository(private val context: Context) {
@@ -88,11 +99,22 @@ class KeyboardPreferencesRepository(private val context: Context) {
         val HAPTIC_STRENGTH = floatPreferencesKey("haptic_strength")
         val KEY_HEIGHT_DP = intPreferencesKey("key_height_dp")
         val SHOW_KEY_POPUP = booleanPreferencesKey("show_key_popup")
+        val SHOW_ALT_HINTS = booleanPreferencesKey("show_alt_hints")
         val SHOW_NUMBER_ROW = booleanPreferencesKey("show_number_row")
         val SHOW_SUGGESTIONS = booleanPreferencesKey("show_suggestions")
+        val SPELL_CHECK_ENABLED = booleanPreferencesKey("spell_check_enabled")
         val AUTO_CORRECT = booleanPreferencesKey("auto_correct")
         val AUTO_CAPITALIZE = booleanPreferencesKey("auto_capitalize")
         val DOUBLE_SPACE_PERIOD = booleanPreferencesKey("double_space_period")
+        val AUTO_SPACE_PUNCT = booleanPreferencesKey("auto_space_after_punctuation")
+        val EMOJI_BUTTON_ENABLED = booleanPreferencesKey("emoji_button_enabled")
+        val CURSOR_SCRUB_ENABLED = booleanPreferencesKey("cursor_scrub_enabled")
+        val INCOGNITO_MODE = booleanPreferencesKey("incognito_mode")
+        val LONG_PRESS_DELAY_MS = intPreferencesKey("long_press_delay_ms")
+        val SETTINGS_LONG_PRESS_KEY = stringPreferencesKey("settings_long_press_key")
+        val SPACE_LONG_PRESS_ACTION = stringPreferencesKey("space_long_press_action")
+        val DISPLAY_MODE = stringPreferencesKey("display_mode")
+        val LAYOUT_VARIANT = stringPreferencesKey("layout_variant")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = context.keyboardDataStore.data.map { prefs ->
@@ -112,11 +134,22 @@ class KeyboardPreferencesRepository(private val context: Context) {
             hapticStrength = (prefs[Keys.HAPTIC_STRENGTH] ?: 0.75f).coerceIn(0f, 1f),
             keyHeightDp = (prefs[Keys.KEY_HEIGHT_DP] ?: 52).coerceIn(42, 64),
             showKeyPopup = prefs[Keys.SHOW_KEY_POPUP] ?: true,
+            showAltHints = prefs[Keys.SHOW_ALT_HINTS] ?: true,
             showNumberRow = prefs[Keys.SHOW_NUMBER_ROW] ?: true,
             showSuggestions = prefs[Keys.SHOW_SUGGESTIONS] ?: true,
+            spellCheckEnabled = prefs[Keys.SPELL_CHECK_ENABLED] ?: true,
             autoCorrect = prefs[Keys.AUTO_CORRECT] ?: true,
             autoCapitalize = prefs[Keys.AUTO_CAPITALIZE] ?: true,
             doubleSpacePeriod = prefs[Keys.DOUBLE_SPACE_PERIOD] ?: true,
+            autoSpaceAfterPunctuation = prefs[Keys.AUTO_SPACE_PUNCT] ?: false,
+            emojiButtonEnabled = prefs[Keys.EMOJI_BUTTON_ENABLED] ?: true,
+            cursorScrubEnabled = prefs[Keys.CURSOR_SCRUB_ENABLED] ?: true,
+            incognitoMode = prefs[Keys.INCOGNITO_MODE] ?: false,
+            longPressDelayMs = (prefs[Keys.LONG_PRESS_DELAY_MS] ?: 360).coerceIn(200, 600),
+            settingsLongPressKey = prefs[Keys.SETTINGS_LONG_PRESS_KEY] ?: "comma",
+            spaceLongPressAction = prefs[Keys.SPACE_LONG_PRESS_ACTION] ?: "voice",
+            displayMode = prefs[Keys.DISPLAY_MODE] ?: "standard",
+            layoutVariant = prefs[Keys.LAYOUT_VARIANT] ?: "qwerty",
         )
     }
 
@@ -159,12 +192,68 @@ class KeyboardPreferencesRepository(private val context: Context) {
         context.keyboardDataStore.edit { it[Keys.SHOW_KEY_POPUP] = show }
     }
 
+    suspend fun setShowAltHints(show: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.SHOW_ALT_HINTS] = show }
+    }
+
+    suspend fun setShowNumberRow(show: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.SHOW_NUMBER_ROW] = show }
+    }
+
+    suspend fun setShowSuggestions(show: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.SHOW_SUGGESTIONS] = show }
+    }
+
+    suspend fun setSpellCheckEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.SPELL_CHECK_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoCorrect(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.AUTO_CORRECT] = enabled }
+    }
+
     suspend fun setAutoCapitalize(enabled: Boolean) {
         context.keyboardDataStore.edit { it[Keys.AUTO_CAPITALIZE] = enabled }
     }
 
     suspend fun setDoubleSpacePeriod(enabled: Boolean) {
         context.keyboardDataStore.edit { it[Keys.DOUBLE_SPACE_PERIOD] = enabled }
+    }
+
+    suspend fun setAutoSpaceAfterPunctuation(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.AUTO_SPACE_PUNCT] = enabled }
+    }
+
+    suspend fun setEmojiButtonEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.EMOJI_BUTTON_ENABLED] = enabled }
+    }
+
+    suspend fun setCursorScrubEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.CURSOR_SCRUB_ENABLED] = enabled }
+    }
+
+    suspend fun setIncognitoMode(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.INCOGNITO_MODE] = enabled }
+    }
+
+    suspend fun setLongPressDelayMs(delayMs: Int) {
+        context.keyboardDataStore.edit { it[Keys.LONG_PRESS_DELAY_MS] = delayMs.coerceIn(200, 600) }
+    }
+
+    suspend fun setSettingsLongPressKey(keyId: String) {
+        context.keyboardDataStore.edit { it[Keys.SETTINGS_LONG_PRESS_KEY] = keyId }
+    }
+
+    suspend fun setSpaceLongPressAction(actionId: String) {
+        context.keyboardDataStore.edit { it[Keys.SPACE_LONG_PRESS_ACTION] = actionId }
+    }
+
+    suspend fun setDisplayMode(modeId: String) {
+        context.keyboardDataStore.edit { it[Keys.DISPLAY_MODE] = modeId }
+    }
+
+    suspend fun setLayoutVariant(layoutId: String) {
+        context.keyboardDataStore.edit { it[Keys.LAYOUT_VARIANT] = layoutId }
     }
 }
 `,
@@ -367,6 +456,32 @@ enum class KeyboardLayout {
     QWERTY,
     SYMBOLS,
     EXTENDED,
+    NUMPAD,
+}
+
+enum class DisplayMode(val id: String, val label: String) {
+    STANDARD("standard", "Standard"),
+    ONE_HAND_LEFT("one_hand_left", "One-Hand L"),
+    ONE_HAND_RIGHT("one_hand_right", "One-Hand R"),
+    SPLIT("split", "Split"),
+    FLOATING("floating", "Floating"),
+}
+
+enum class SpaceLongPressAction(val id: String, val label: String) {
+    VOICE("voice", "Voice Typing"),
+    WRITING_ASSIST("writing_assist", "Writing Assist"),
+    CURSOR("cursor", "Cursor Trackpad"),
+    LANGUAGE("language", "Switch Language"),
+    EMOJI("emoji", "Emoji Panel"),
+    SETTINGS("settings", "Open Settings"),
+}
+
+enum class SettingsLongPressKey(val id: String, val label: String) {
+    COMMA("comma", "Hold Comma (,)"),
+    PERIOD("period", "Hold Period (.)"),
+    SYMBOLS("symbols", "Hold ?123"),
+    SPACE("space", "Hold Spacebar"),
+    NONE("none", "Toolbar Only"),
 }
 
 enum class ShiftMode {
@@ -403,6 +518,7 @@ data class ClipboardEntry(
     val id: Long,
     val text: String,
     val timestampMs: Long,
+    val pinned: Boolean = false,
 )
 
 object KeyboardLayouts {
@@ -410,6 +526,30 @@ object KeyboardLayouts {
         listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
         listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
         listOf("z", "x", "c", "v", "b", "n", "m"),
+    )
+
+    val azertyRows: List<List<String>> = listOf(
+        listOf("a", "z", "e", "r", "t", "y", "u", "i", "o", "p"),
+        listOf("q", "s", "d", "f", "g", "h", "j", "k", "l", "m"),
+        listOf("w", "x", "c", "v", "b", "n"),
+    )
+
+    val qwertzRows: List<List<String>> = listOf(
+        listOf("q", "w", "e", "r", "t", "z", "u", "i", "o", "p"),
+        listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+        listOf("y", "x", "c", "v", "b", "n", "m"),
+    )
+
+    val dvorakRows: List<List<String>> = listOf(
+        listOf("p", "y", "f", "g", "c", "r", "l"),
+        listOf("a", "o", "e", "u", "i", "d", "h", "t", "n", "s"),
+        listOf("q", "j", "k", "x", "b", "m", "w", "v", "z"),
+    )
+
+    val colemakRows: List<List<String>> = listOf(
+        listOf("q", "w", "f", "p", "g", "j", "l", "u", "y"),
+        listOf("a", "r", "s", "t", "d", "h", "n", "e", "i", "o"),
+        listOf("z", "x", "c", "v", "b", "k", "m"),
     )
 
     val symbolRows: List<List<String>> = listOf(
@@ -423,6 +563,21 @@ object KeyboardLayouts {
         listOf("£", "¢", "€", "¥", "^", "°", "=", "{", "}", "\\\\"),
         listOf("%", "©", "®", "™", "✓", "[", "]"),
     )
+
+    val numpadRows: List<List<String>> = listOf(
+        listOf("1", "2", "3", "+"),
+        listOf("4", "5", "6", "-"),
+        listOf("7", "8", "9", "*"),
+        listOf(".", "0", "/", "="),
+    )
+
+    fun letterRowsFor(variant: String): List<List<String>> = when (variant.lowercase()) {
+        "azerty" -> azertyRows
+        "qwertz" -> qwertzRows
+        "dvorak" -> dvorakRows
+        "colemak" -> colemakRows
+        else -> qwertyRows
+    }
 
     val accentAlternates: Map<String, List<String>> = mapOf(
         "a" to listOf("á", "à", "â", "ä", "ã", "å", "æ"),
@@ -649,7 +804,35 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     onEnterPress = { handleEnterAction() },
                     onSelectTheme = { skinId -> selectSkin(skinId) },
                     onToggleMute = { toggleMute() },
-                    onClearClipboard = { clipboardHistory.clear() },
+                    onClearClipboard = { clipboardHistory.removeAll { !it.pinned } },
+                    onTogglePinClipboard = { id ->
+                        val idx = clipboardHistory.indexOfFirst { it.id == id }
+                        if (idx >= 0) {
+                            val item = clipboardHistory[idx]
+                            clipboardHistory[idx] = item.copy(pinned = !item.pinned)
+                        }
+                    },
+                    onDeleteClipboard = { id -> clipboardHistory.removeAll { it.id == id } },
+                    onUpdateSetting = { key, value -> applyPreferenceUpdate(key, value) },
+                    onApplyWritingAssist = { action -> applyWritingAssistToSelection(action) },
+                    onSelectAll = {
+                        currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+                    },
+                    onCopy = {
+                        currentInputConnection?.performContextMenuAction(android.R.id.copy)
+                    },
+                    onCut = {
+                        currentInputConnection?.performContextMenuAction(android.R.id.cut)
+                    },
+                    onPaste = {
+                        currentInputConnection?.performContextMenuAction(android.R.id.paste)
+                    },
+                    onUndo = {
+                        currentInputConnection?.performContextMenuAction(android.R.id.undo)
+                    },
+                    onRedo = {
+                        currentInputConnection?.performContextMenuAction(android.R.id.redo)
+                    },
                 )
             }
         }
@@ -832,15 +1015,55 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun captureClipboardItem() {
+        if (currentSettings.incognitoMode) return
         val clip = clipboardManager.primaryClip ?: return
         if (clip.itemCount == 0) return
         val text = clip.getItemAt(0).coerceToText(this)?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
 
-        clipboardHistory.removeAll { it.text == text }
-        clipboardHistory.add(0, ClipboardEntry(id = ++clipSeqId, text = text, timestampMs = System.currentTimeMillis()))
-        while (clipboardHistory.size > 10) {
-            clipboardHistory.removeAt(clipboardHistory.lastIndex)
+        if (clipboardHistory.any { it.text == text }) return
+        clipboardHistory.add(
+            0,
+            ClipboardEntry(id = ++clipSeqId, text = text, timestampMs = System.currentTimeMillis(), pinned = false),
+        )
+        while (clipboardHistory.size > 15) {
+            val unpinnedIdx = clipboardHistory.indexOfLast { !it.pinned }
+            if (unpinnedIdx >= 0) clipboardHistory.removeAt(unpinnedIdx) else break
+        }
+    }
+
+    private fun applyWritingAssistToSelection(action: String) {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)?.toString().orEmpty()
+        if (selected.isEmpty()) return
+        val transformed = com.typecraft.ime.nlp.WritingAssistEngine.apply(selected, action)
+        ic.commitText(transformed, 1)
+    }
+
+    private fun applyPreferenceUpdate(key: String, value: Any) {
+        lifecycleScope.launch {
+            when (key) {
+                "emojiButtonEnabled" -> prefsRepo.setEmojiButtonEnabled(value as Boolean)
+                "spellCheckEnabled" -> prefsRepo.setSpellCheckEnabled(value as Boolean)
+                "autoCorrect" -> prefsRepo.setAutoCorrect(value as Boolean)
+                "showSuggestions" -> prefsRepo.setShowSuggestions(value as Boolean)
+                "showNumberRow" -> prefsRepo.setShowNumberRow(value as Boolean)
+                "autoCapitalize" -> prefsRepo.setAutoCapitalize(value as Boolean)
+                "doubleSpacePeriod" -> prefsRepo.setDoubleSpacePeriod(value as Boolean)
+                "autoSpaceAfterPunctuation" -> prefsRepo.setAutoSpaceAfterPunctuation(value as Boolean)
+                "showKeyPopup" -> prefsRepo.setShowKeyPopup(value as Boolean)
+                "showAltHints" -> prefsRepo.setShowAltHints(value as Boolean)
+                "soundEnabled" -> prefsRepo.setSoundEnabled(value as Boolean)
+                "hapticEnabled" -> prefsRepo.setHapticEnabled(value as Boolean)
+                "cursorScrubEnabled" -> prefsRepo.setCursorScrubEnabled(value as Boolean)
+                "incognitoMode" -> prefsRepo.setIncognitoMode(value as Boolean)
+                "settingsLongPressKey" -> prefsRepo.setSettingsLongPressKey(value as String)
+                "spaceLongPressAction" -> prefsRepo.setSpaceLongPressAction(value as String)
+                "displayMode" -> prefsRepo.setDisplayMode(value as String)
+                "layoutVariant" -> prefsRepo.setLayoutVariant(value as String)
+                "longPressDelayMs" -> prefsRepo.setLongPressDelayMs(value as Int)
+                "keyHeightDp" -> prefsRepo.setKeyHeightDp(value as Int)
+            }
         }
     }
 

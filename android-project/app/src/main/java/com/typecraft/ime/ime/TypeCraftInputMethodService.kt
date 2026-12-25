@@ -103,7 +103,35 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     onEnterPress = { handleEnterAction() },
                     onSelectTheme = { skinId -> selectSkin(skinId) },
                     onToggleMute = { toggleMute() },
-                    onClearClipboard = { clipboardHistory.clear() },
+                    onClearClipboard = { clipboardHistory.removeAll { !it.pinned } },
+                    onTogglePinClipboard = { id ->
+                        val idx = clipboardHistory.indexOfFirst { it.id == id }
+                        if (idx >= 0) {
+                            val item = clipboardHistory[idx]
+                            clipboardHistory[idx] = item.copy(pinned = !item.pinned)
+                        }
+                    },
+                    onDeleteClipboard = { id -> clipboardHistory.removeAll { it.id == id } },
+                    onUpdateSetting = { key, value -> applyPreferenceUpdate(key, value) },
+                    onApplyWritingAssist = { action -> applyWritingAssistToSelection(action) },
+                    onSelectAll = {
+                        currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+                    },
+                    onCopy = {
+                        currentInputConnection?.performContextMenuAction(android.R.id.copy)
+                    },
+                    onCut = {
+                        currentInputConnection?.performContextMenuAction(android.R.id.cut)
+                    },
+                    onPaste = {
+                        currentInputConnection?.performContextMenuAction(android.R.id.paste)
+                    },
+                    onUndo = {
+                        currentInputConnection?.performContextMenuAction(android.R.id.undo)
+                    },
+                    onRedo = {
+                        currentInputConnection?.performContextMenuAction(android.R.id.redo)
+                    },
                 )
             }
         }
@@ -286,15 +314,55 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun captureClipboardItem() {
+        if (currentSettings.incognitoMode) return
         val clip = clipboardManager.primaryClip ?: return
         if (clip.itemCount == 0) return
         val text = clip.getItemAt(0).coerceToText(this)?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
 
-        clipboardHistory.removeAll { it.text == text }
-        clipboardHistory.add(0, ClipboardEntry(id = ++clipSeqId, text = text, timestampMs = System.currentTimeMillis()))
-        while (clipboardHistory.size > 10) {
-            clipboardHistory.removeAt(clipboardHistory.lastIndex)
+        if (clipboardHistory.any { it.text == text }) return
+        clipboardHistory.add(
+            0,
+            ClipboardEntry(id = ++clipSeqId, text = text, timestampMs = System.currentTimeMillis(), pinned = false),
+        )
+        while (clipboardHistory.size > 15) {
+            val unpinnedIdx = clipboardHistory.indexOfLast { !it.pinned }
+            if (unpinnedIdx >= 0) clipboardHistory.removeAt(unpinnedIdx) else break
+        }
+    }
+
+    private fun applyWritingAssistToSelection(action: String) {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)?.toString().orEmpty()
+        if (selected.isEmpty()) return
+        val transformed = com.typecraft.ime.nlp.WritingAssistEngine.apply(selected, action)
+        ic.commitText(transformed, 1)
+    }
+
+    private fun applyPreferenceUpdate(key: String, value: Any) {
+        lifecycleScope.launch {
+            when (key) {
+                "emojiButtonEnabled" -> prefsRepo.setEmojiButtonEnabled(value as Boolean)
+                "spellCheckEnabled" -> prefsRepo.setSpellCheckEnabled(value as Boolean)
+                "autoCorrect" -> prefsRepo.setAutoCorrect(value as Boolean)
+                "showSuggestions" -> prefsRepo.setShowSuggestions(value as Boolean)
+                "showNumberRow" -> prefsRepo.setShowNumberRow(value as Boolean)
+                "autoCapitalize" -> prefsRepo.setAutoCapitalize(value as Boolean)
+                "doubleSpacePeriod" -> prefsRepo.setDoubleSpacePeriod(value as Boolean)
+                "autoSpaceAfterPunctuation" -> prefsRepo.setAutoSpaceAfterPunctuation(value as Boolean)
+                "showKeyPopup" -> prefsRepo.setShowKeyPopup(value as Boolean)
+                "showAltHints" -> prefsRepo.setShowAltHints(value as Boolean)
+                "soundEnabled" -> prefsRepo.setSoundEnabled(value as Boolean)
+                "hapticEnabled" -> prefsRepo.setHapticEnabled(value as Boolean)
+                "cursorScrubEnabled" -> prefsRepo.setCursorScrubEnabled(value as Boolean)
+                "incognitoMode" -> prefsRepo.setIncognitoMode(value as Boolean)
+                "settingsLongPressKey" -> prefsRepo.setSettingsLongPressKey(value as String)
+                "spaceLongPressAction" -> prefsRepo.setSpaceLongPressAction(value as String)
+                "displayMode" -> prefsRepo.setDisplayMode(value as String)
+                "layoutVariant" -> prefsRepo.setLayoutVariant(value as String)
+                "longPressDelayMs" -> prefsRepo.setLongPressDelayMs(value as Int)
+                "keyHeightDp" -> prefsRepo.setKeyHeightDp(value as Int)
+            }
         }
     }
 

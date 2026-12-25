@@ -64,8 +64,12 @@ fun MechanicalKeycap(
     variant: KeyVariant = KeyVariant.DEFAULT,
     activeState: Boolean = false,
     showPopup: Boolean = true,
+    showAltHints: Boolean = true,
+    altHintOverride: String? = null,
+    longPressDelayMs: Long = 360L,
     onPressStart: () -> Unit = {},
     onTrigger: (overrideChar: String?) -> Unit,
+    onCustomLongPress: (() -> Unit)? = null,
     onLongPressRepeatStart: (() -> Unit)? = null,
     onLongPressRepeatEnd: (() -> Unit)? = null,
     content: (@Composable () -> Unit)? = null,
@@ -114,16 +118,18 @@ fun MechanicalKeycap(
 
     val latestOnPressStart by rememberUpdatedState(onPressStart)
     val latestOnTrigger by rememberUpdatedState(onTrigger)
+    val latestOnCustomLongPress by rememberUpdatedState(onCustomLongPress)
     val latestOnRepeatStart by rememberUpdatedState(onLongPressRepeatStart)
     val latestOnRepeatEnd by rememberUpdatedState(onLongPressRepeatEnd)
     val latestAlternates by rememberUpdatedState(alternates)
+    val latestDelayMs by rememberUpdatedState(longPressDelayMs)
 
     val cornerRadius = theme.cornerRadiusDp.dp
 
     Box(
         modifier = modifier
             .height(keyHeight + 4.dp)
-            .pointerInput(label, onLongPressRepeatStart != null) {
+            .pointerInput(label, onLongPressRepeatStart != null, onCustomLongPress != null) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
@@ -139,14 +145,20 @@ fun MechanicalKeycap(
                                 longPressJob?.cancel()
                                 if (latestOnRepeatStart != null) {
                                     longPressJob = scope.launch {
-                                        delay(380L)
+                                        delay(latestDelayMs)
                                         longPressTriggered = true
                                         repeatActive = true
                                         latestOnRepeatStart?.invoke()
                                     }
+                                } else if (latestOnCustomLongPress != null) {
+                                    longPressJob = scope.launch {
+                                        delay(latestDelayMs)
+                                        longPressTriggered = true
+                                        latestOnCustomLongPress?.invoke()
+                                    }
                                 } else if (altList.isNotEmpty()) {
                                     longPressJob = scope.launch {
-                                        delay(380L)
+                                        delay(latestDelayMs)
                                         longPressTriggered = true
                                         showAltMenu = true
                                     }
@@ -233,10 +245,11 @@ fun MechanicalKeycap(
                 )
             }
 
-            if (alternates.isNotEmpty() && variant == KeyVariant.DEFAULT) {
+            val hint = altHintOverride ?: if (alternates.isNotEmpty() && variant == KeyVariant.DEFAULT) alternates.first() else null
+            if (showAltHints && hint != null) {
                 Text(
-                    text = alternates.first(),
-                    color = textColor.copy(alpha = 0.45f),
+                    text = hint,
+                    color = textColor.copy(alpha = 0.5f),
                     fontSize = 8.sp,
                     modifier = Modifier
                         .align(Alignment.TopEnd)

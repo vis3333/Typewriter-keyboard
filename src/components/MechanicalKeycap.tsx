@@ -13,12 +13,16 @@ interface MechanicalKeycapProps {
   className?: string;
   activeState?: boolean;
   showPopup?: boolean;
+  showAltHints?: boolean;
+  altHintOverride?: string;
+  longPressDelayMs?: number;
   highContrast?: boolean;
   effectOverride?: KeysCafeEffect;
   motionOverride?: KeyMotionEffect;
   ariaLabel: string;
   onPressStart?: () => void;
   onTrigger: (overrideChar?: string) => void;
+  onCustomLongPress?: () => void;
   onLongPressRepeatStart?: () => void;
   onLongPressRepeatEnd?: () => void;
   disablePointerCapture?: boolean;
@@ -45,12 +49,16 @@ export function MechanicalKeycap({
   className = '',
   activeState = false,
   showPopup = true,
+  showAltHints = true,
+  altHintOverride,
+  longPressDelayMs = 360,
   highContrast = false,
   effectOverride,
   motionOverride,
   ariaLabel,
   onPressStart,
   onTrigger,
+  onCustomLongPress,
   onLongPressRepeatStart,
   onLongPressRepeatEnd,
   disablePointerCapture = false,
@@ -67,13 +75,14 @@ export function MechanicalKeycap({
   const repeatActiveRef = useRef(false);
   const altContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Always keep latest callbacks in refs so rapid layout switches (QWERTY <-> ?123) never hit stale closures
   const onTriggerRef = useRef(onTrigger);
   const onPressStartRef = useRef(onPressStart);
+  const onCustomLongPressRef = useRef(onCustomLongPress);
   const onLongPressRepeatStartRef = useRef(onLongPressRepeatStart);
   const onLongPressRepeatEndRef = useRef(onLongPressRepeatEnd);
   onTriggerRef.current = onTrigger;
   onPressStartRef.current = onPressStart;
+  onCustomLongPressRef.current = onCustomLongPress;
   onLongPressRepeatStartRef.current = onLongPressRepeatStart;
   onLongPressRepeatEndRef.current = onLongPressRepeatEnd;
 
@@ -121,9 +130,7 @@ export function MechanicalKeycap({
   const translateY = pressed ? 3 : 0;
 
   const fireEffect = () => {
-    if (activeEffect !== 'none') {
-      setBurstId((id) => id + 1);
-    }
+    if (activeEffect !== 'none') setBurstId((id) => id + 1);
     if (activeMotion === 'jiggle' || activeMotion === 'pop') {
       if (motionTimerRef.current !== null) window.clearTimeout(motionTimerRef.current);
       setMotionClass(activeMotion === 'jiggle' ? 'animate-kc-jiggle' : 'animate-kc-pop');
@@ -137,7 +144,7 @@ export function MechanicalKeycap({
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
-        // Ignore on synthetic events
+        // ignore synthetic event capture errors
       }
     }
 
@@ -147,19 +154,23 @@ export function MechanicalKeycap({
     onPressStartRef.current?.();
     fireEffect();
 
+    clearTimers();
     if (onLongPressRepeatStartRef.current) {
-      clearTimers();
       longPressTimerRef.current = window.setTimeout(() => {
         longPressTriggeredRef.current = true;
         repeatActiveRef.current = true;
         onLongPressRepeatStartRef.current?.();
-      }, 360);
+      }, longPressDelayMs);
+    } else if (onCustomLongPressRef.current) {
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTriggeredRef.current = true;
+        onCustomLongPressRef.current?.();
+      }, longPressDelayMs);
     } else if (alternates && alternates.length > 0 && !disablePointerCapture) {
-      clearTimers();
       longPressTimerRef.current = window.setTimeout(() => {
         longPressTriggeredRef.current = true;
         setShowAltMenu(true);
-      }, 380);
+      }, longPressDelayMs);
     }
   };
 
@@ -168,8 +179,7 @@ export function MechanicalKeycap({
     const rect = altContainerRef.current.getBoundingClientRect();
     const relX = e.clientX - rect.left;
     const slotWidth = rect.width / alternates.length;
-    const idx = Math.max(0, Math.min(alternates.length - 1, Math.floor(relX / slotWidth)));
-    setActiveAltIndex(idx);
+    setActiveAltIndex(Math.max(0, Math.min(alternates.length - 1, Math.floor(relX / slotWidth))));
   };
 
   const releasePointer = (commit: boolean) => {
@@ -185,9 +195,7 @@ export function MechanicalKeycap({
       const selected = alternates[activeAltIndex];
       setShowAltMenu(false);
       setPressed(false);
-      if (commit && selected) {
-        onTriggerRef.current(selected);
-      }
+      if (commit && selected) onTriggerRef.current(selected);
       return;
     }
 
@@ -205,12 +213,13 @@ export function MechanicalKeycap({
         ? 'transform 40ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 40ms cubic-bezier(0.2, 0.8, 0.2, 1)'
         : 'transform 120ms cubic-bezier(0.22, 1.35, 0.36, 1), box-shadow 120ms cubic-bezier(0.22, 1.35, 0.36, 1)';
 
+  const hintLabel = altHintOverride ?? (alternates && alternates.length > 0 ? alternates[0] : '');
+
   return (
     <div
       className={`relative select-none touch-none ${className}`}
       style={{ flexGrow, flexBasis: 0, minWidth: 0 }}
     >
-      {/* Floating Key Popup Preview */}
       {pressed && showPopup && popupText && !showAltMenu && (
         <div
           aria-hidden="true"
@@ -226,7 +235,6 @@ export function MechanicalKeycap({
         </div>
       )}
 
-      {/* Long-press Alternate Characters Strip */}
       {showAltMenu && alternates && alternates.length > 0 && (
         <div
           ref={altContainerRef}
@@ -259,7 +267,6 @@ export function MechanicalKeycap({
         </div>
       )}
 
-      {/* Keys Cafe Outer Tap Effects */}
       {burstId > 0 && activeEffect === 'pulse' && (
         <span
           key={`pulse-${burstId}`}
@@ -342,7 +349,6 @@ export function MechanicalKeycap({
           fontStyle: variant === 'default' && theme.legendItalic ? 'italic' : 'normal',
         }}
       >
-        {/* Keys Cafe Inner Ripple */}
         {burstId > 0 && activeEffect === 'ripple' && (
           <span
             key={`ripple-${burstId}`}
@@ -356,12 +362,12 @@ export function MechanicalKeycap({
           {label}
         </span>
 
-        {alternates && alternates.length > 0 && (
+        {showAltHints && hintLabel && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute right-1.5 top-1 text-[9px] leading-none opacity-45"
+            className="pointer-events-none absolute right-1.5 top-1 text-[9px] leading-none opacity-55"
           >
-            {alternates[0]}
+            {hintLabel}
           </span>
         )}
       </button>

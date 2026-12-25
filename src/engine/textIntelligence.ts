@@ -1,16 +1,35 @@
 /**
- * Offline Word Suggestions, Auto-Correction, Bilingual Dictionary,
- * Glide/Swipe Word Decoder & QuillFlow Smart Voice Cleanup Engine.
+ * Offline Word Suggestions, Spell Check Analyzer, Auto-Correction,
+ * Bilingual Dictionary, Glide/Swipe Word Decoder & Writing Assist Transforms
+ * (Samsung Galaxy Writing Assist / Gboard Proofread / SwiftKey Rewrite / QuillFlow Dictation).
  */
 
 export type SecondaryLanguage = 'none' | 'es' | 'fr' | 'de' | 'pt';
 
 export type DictationTone = 'natural' | 'casual' | 'professional' | 'concise';
 
+export type WritingAssistAction =
+  | 'proofread'
+  | 'formal'
+  | 'casual'
+  | 'concise'
+  | 'expand'
+  | 'title_case'
+  | 'upper'
+  | 'lower'
+  | 'bullet';
+
 export interface SuggestionItem {
   word: string;
   isCorrection?: boolean;
   source?: 'dict' | 'personal' | 'bilingual' | 'next';
+}
+
+export interface SpellCheckIssue {
+  word: string;
+  suggestion: string;
+  start: number;
+  end: number;
 }
 
 const CORE_ENGLISH_WORDS: string[] = [
@@ -23,30 +42,34 @@ const CORE_ENGLISH_WORDS: string[] = [
   'did','does','done','very','much','more','many','such','should','must','might','may','here','where','while','before',
   'between','through','during','without','again','under','never','always','often','still','every','great','little',
   'right','left','long','short','high','low','fast','slow','true','false','real','best','better','next','last','same',
-  'own','both','each','few','both','open','close','start','stop','help','need','feel','try','leave','call','ask','keep',
+  'own','both','each','few','open','close','start','stop','help','need','feel','try','leave','call','ask','keep',
   'let','begin','seem','show','hear','play','run','move','live','believe','hold','bring','happen','write','provide',
   'sit','stand','lose','pay','meet','include','continue','set','learn','change','lead','understand','watch','follow',
   'create','speak','read','allow','add','spend','grow','walk','win','offer','remember','love','consider','appear',
-  'buy','wait','serve','die','send','expect','build','stay','fall','cut','reach','kill','remain','suggest','raise',
-  'pass','sell','require','report','decide','pull','keyboard','mechanical','typewriter','vintage','switch','sound',
-  'haptic','theme','studio','android','compose','kotlin','gradle','design','custom','color','colors','glass','liquid',
-  'cyberpunk','pastel','neon','smooth','crisp','tactile','click','thock','quiet','whisper','voice','dictation','swipe',
-  'glide','gesture','layout','number','numbers','symbol','symbols','accent','accents','cursor','spacebar','backspace',
+  'buy','wait','serve','send','expect','build','stay','fall','cut','reach','remain','suggest','raise','pass','sell',
+  'require','report','decide','pull','keyboard','mechanical','typewriter','vintage','switch','sound','haptic','theme',
+  'studio','android','compose','kotlin','gradle','design','custom','color','colors','glass','liquid','cyberpunk',
+  'pastel','neon','smooth','crisp','tactile','click','thock','quiet','whisper','voice','dictation','swipe','glide',
+  'gesture','layout','number','numbers','numpad','symbol','symbols','accent','accents','cursor','spacebar','backspace',
   'delete','enter','shift','caps','lock','clipboard','history','settings','toggle','enabled','active','install','update',
   'export','download','project','github','action','actions','workflow','script','audio','volume','strength','height',
-  'speed','typing','accuracy','report','practice','sentence','hello','world','thanks','thank','please','sorry','morning',
-  'afternoon','evening','night','today','tomorrow','yesterday','message','email','notes','meeting','schedule','project',
-  'awesome','amazing','perfect','clean','modern','beautiful','simple','quick','ready','working','tested','fixed',
-  'feature','features','auto','correct','autocorrect','suggestion','suggestions','dictionary','personal','language',
-  'bilingual','translate','tone','casual','professional','concise','natural','bubble','floating','accessibility',
-  'screen','reader','emoji','emojis','trail','ripple','spark','fireworks','splatter','samsung','goodlock','keyscafe',
-  'galaxy','pixel','iphone','apple','google','material','dark','light','cream','ivory','black','white','blue','green',
-  'red','crimson','orange','yellow','purple','lavender','pink','sakura','mint','matcha','gold','silver','titanium',
-  'friend','friends','family','home','office','coffee','music','video','photo','camera','phone','screen','window',
-  'because','really','actually','probably','definitely','receive','separate','occasion','calendar','tomorrow','necessary',
-  'achieve','believe','address','argument','business','complete','different','excellent','experience','favorite',
-  'finally','government','important','interesting','knowledge','language','library','minute','opinion','possible',
-  'pretty','question','reason','remember','several','special','strength','success','thought','together','until','weather',
+  'speed','typing','accuracy','practice','sentence','hello','hey','world','thanks','thank','please','sorry','morning',
+  'afternoon','evening','night','today','tomorrow','yesterday','message','email','notes','meeting','schedule','awesome',
+  'amazing','perfect','clean','modern','beautiful','simple','quick','ready','working','tested','fixed','feature',
+  'features','auto','correct','autocorrect','spell','check','suggestion','suggestions','dictionary','personal','language',
+  'bilingual','translate','tone','casual','professional','concise','natural','formal','proofread','writing','assist',
+  'bubble','floating','split','handed','colemak','dvorak','azerty','qwertz','incognito','private','accessibility',
+  'screen','reader','emoji','emojis','kaomoji','trail','ripple','spark','fireworks','splatter','samsung','goodlock',
+  'keyscafe','swiftkey','gboard','microsoft','galaxy','pixel','iphone','apple','google','material','dark','light',
+  'cream','ivory','black','white','blue','green','red','crimson','orange','yellow','purple','lavender','pink','sakura',
+  'mint','matcha','gold','silver','titanium','friend','friends','family','home','office','coffee','music','video',
+  'photo','camera','phone','window','really','actually','probably','definitely','receive','separate','occasion',
+  'calendar','necessary','achieve','address','argument','business','complete','different','excellent','experience',
+  'favorite','finally','government','important','interesting','knowledge','library','minute','opinion','possible',
+  'pretty','question','reason','several','special','success','thought','together','until','weather','undo','redo',
+  'copy','paste','select','reply','regards','best','hi','sincerely','appreciate','attached','confirm','follow',
+  'kindly','let','us','know','soon','possible','blends','rows','both','try','testing','every','while','jumps',
+  'brown','fox','lazy','dog','looks','feels','works','mode','long','press','pinned','pin','unpin','edit','pad',
 ];
 
 const SECONDARY_DICTIONARIES: Record<Exclude<SecondaryLanguage, 'none'>, string[]> = {
@@ -75,71 +98,22 @@ const NEXT_WORD_MAP: Record<string, string[]> = {
 };
 
 const COMMON_TYPOS: Record<string, string> = {
-  teh: 'the',
-  hte: 'the',
-  adn: 'and',
-  nad: 'and',
-  taht: 'that',
-  waht: 'what',
-  wiht: 'with',
-  wtih: 'with',
-  thier: 'their',
-  recieve: 'receive',
-  seperate: 'separate',
-  occured: 'occurred',
-  becuase: 'because',
-  beacuse: 'because',
-  definately: 'definitely',
-  definitly: 'definitely',
-  wierd: 'weird',
-  freind: 'friend',
-  untill: 'until',
-  tommorow: 'tomorrow',
-  tommorrow: 'tomorrow',
-  acheive: 'achieve',
-  belive: 'believe',
-  calender: 'calendar',
-  langauge: 'language',
-  keybord: 'keyboard',
-  keybaord: 'keyboard',
-  keboard: 'keyboard',
-  typewritter: 'typewriter',
-  mechnical: 'mechanical',
-  dont: "don't",
-  cant: "can't",
-  wont: "won't",
-  im: "I'm",
-  ive: "I've",
-  youre: "you're",
-  didnt: "didn't",
-  isnt: "isn't",
-  doesnt: "doesn't",
-  thats: "that's",
-  its: 'its',
-  accomodate: 'accommodate',
-  adress: 'address',
-  bussiness: 'business',
-  diffrent: 'different',
-  excellant: 'excellent',
-  favroite: 'favorite',
-  goverment: 'government',
-  intresting: 'interesting',
-  knowlege: 'knowledge',
-  libary: 'library',
-  minite: 'minute',
-  neccessary: 'necessary',
-  oppinion: 'opinion',
-  posible: 'possible',
-  queston: 'question',
-  realyl: 'really',
-  remeber: 'remember',
-  shoud: 'should',
-  woudl: 'would',
-  coudl: 'could',
-  helllo: 'hello',
-  helo: 'hello',
-  thnaks: 'thanks',
-  thx: 'thanks',
+  teh: 'the', hte: 'the', adn: 'and', nad: 'and', taht: 'that', waht: 'what',
+  wiht: 'with', wtih: 'with', thier: 'their', recieve: 'receive', seperate: 'separate',
+  occured: 'occurred', becuase: 'because', beacuse: 'because', definately: 'definitely',
+  definitly: 'definitely', wierd: 'weird', freind: 'friend', untill: 'until',
+  tommorow: 'tomorrow', tommorrow: 'tomorrow', acheive: 'achieve', belive: 'believe',
+  calender: 'calendar', langauge: 'language', keybord: 'keyboard', keybaord: 'keyboard',
+  keboard: 'keyboard', typewritter: 'typewriter', mechnical: 'mechanical',
+  dont: "don't", cant: "can't", wont: "won't", im: "I'm", ive: "I've", youre: "you're",
+  didnt: "didn't", isnt: "isn't", doesnt: "doesn't", thats: "that's",
+  accomodate: 'accommodate', adress: 'address', bussiness: 'business', diffrent: 'different',
+  excellant: 'excellent', favroite: 'favorite', goverment: 'government', intresting: 'interesting',
+  knowlege: 'knowledge', libary: 'library', minite: 'minute', neccessary: 'necessary',
+  oppinion: 'opinion', posible: 'possible', queston: 'question', realyl: 'really',
+  remeber: 'remember', shoud: 'should', woudl: 'would', coudl: 'could',
+  helllo: 'hello', helo: 'hello', thnaks: 'thanks', thx: 'thanks',
+  speling: 'spelling', writting: 'writing', mesage: 'message', settigns: 'settings',
 };
 
 function levenshtein(a: string, b: string): number {
@@ -195,7 +169,6 @@ export function getWordSuggestions(
   const { word, prevWord } = getActiveWordToken(text, cursorPos);
   const lower = word.toLowerCase();
 
-  // If no current word, predict next word from previous word bigram
   if (!lower) {
     const nextList = NEXT_WORD_MAP[prevWord] ?? ['the', 'to', 'and'];
     return nextList.slice(0, 3).map((w) => ({ word: w, source: 'next' }));
@@ -207,15 +180,12 @@ export function getWordSuggestions(
   const uniqueSeen = new Set<string>();
   const results: SuggestionItem[] = [];
 
-  // 1. Exact known typo correction gets highest priority if not in personal dictionary
   const knownFix = !personalLower.has(lower) ? COMMON_TYPOS[lower] : undefined;
   if (knownFix && knownFix.toLowerCase() !== lower) {
-    const cased = matchCase(word, knownFix);
-    results.push({ word: cased, isCorrection: true, source: 'dict' });
+    results.push({ word: matchCase(word, knownFix), isCorrection: true, source: 'dict' });
     uniqueSeen.add(knownFix.toLowerCase());
   }
 
-  // 2. Prefix matches
   const prefixMatches: SuggestionItem[] = [];
   for (const candidate of pool) {
     const cLower = candidate.toLowerCase();
@@ -237,7 +207,6 @@ export function getWordSuggestions(
     results.push(item);
   }
 
-  // 3. Fuzzy edit-distance correction if fewer than 3 suggestions
   if (results.length < 3 && lower.length >= 3 && !personalLower.has(lower)) {
     const fuzzy: Array<{ word: string; dist: number; source: SuggestionItem['source'] }> = [];
     for (const candidate of pool) {
@@ -263,7 +232,6 @@ export function getWordSuggestions(
     }
   }
 
-  // Put correction in center slot (iOS/Gboard muscle memory) when 3 items exist
   if (results.length === 3 && results[0].isCorrection) {
     const [corr, first, third] = results;
     return [first, corr, third];
@@ -273,21 +241,50 @@ export function getWordSuggestions(
 }
 
 /**
- * Decodes a glide/swipe sequence of letters across the keyboard into the closest dictionary word.
+ * Live Spell Check scanner returning misspelled words with one-tap fix suggestions.
  */
+export function checkSpelling(
+  text: string,
+  personalWords: string[],
+  secondaryLang: SecondaryLanguage,
+): SpellCheckIssue[] {
+  const issues: SpellCheckIssue[] = [];
+  const personalSet = new Set(personalWords.map((w) => w.toLowerCase()));
+  const regex = /\b([A-Za-z']{2,})\b/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(text)) !== null) {
+    const word = match[1];
+    const lower = word.toLowerCase();
+    if (personalSet.has(lower)) continue;
+
+    const known = COMMON_TYPOS[lower];
+    if (known && known.toLowerCase() !== lower) {
+      issues.push({
+        word,
+        suggestion: matchCase(word, known),
+        start: match.index,
+        end: match.index + word.length,
+      });
+    }
+    if (issues.length >= 6) break;
+  }
+
+  // Note: secondaryLang reserved for future extended spell-check dictionary lookups
+  void secondaryLang;
+  return issues;
+}
+
 export function decodeSwipePath(
   visitedLetters: string[],
   personalWords: string[],
   secondaryLang: SecondaryLanguage,
 ): string | null {
   if (visitedLetters.length < 2) return null;
-  // Collapse consecutive duplicates while preserving path order
   const compressed: string[] = [];
   for (const ch of visitedLetters) {
     const l = ch.toLowerCase();
-    if (compressed[compressed.length - 1] !== l) {
-      compressed.push(l);
-    }
+    if (compressed[compressed.length - 1] !== l) compressed.push(l);
   }
   if (compressed.length < 2) return null;
 
@@ -301,11 +298,8 @@ export function decodeSwipePath(
 
   for (const candidate of pool) {
     const w = candidate.toLowerCase();
-    if (w.length < 2) continue;
-    if (w[0] !== first) continue;
-    if (w[w.length - 1] !== last) continue;
+    if (w.length < 2 || w[0] !== first || w[w.length - 1] !== last) continue;
 
-    // Score how many word characters appear in order along the swiped path
     let pIdx = 0;
     let matched = 0;
     for (let i = 0; i < w.length; i++) {
@@ -326,41 +320,27 @@ export function decodeSwipePath(
     const lengthPenalty = Math.abs(w.length - compressed.length) * 0.08;
     const bonus = personalWords.includes(candidate) ? 0.15 : 0;
     const score = coverage - lengthPenalty + bonus;
-
     if (score > bestScore) {
       bestScore = score;
       bestWord = candidate;
     }
   }
-
   return bestWord;
 }
 
-/**
- * QuillFlow Smart Voice Cleanup:
- * Strips filler words ("um", "uh", "er", "so like", "you know"), fixes punctuation,
- * applies contextual tone formatting, and formats sentences cleanly.
- */
 export function cleanDictatedTranscript(raw: string, tone: DictationTone): string {
   let s = raw.trim();
   if (!s) return '';
 
-  // Remove common spoken fillers
   s = s.replace(/\b(um+|uh+|er+|ah+|hmm+|you know|sort of like|kind of like|i mean)\b[,\s]*/gi, ' ');
   s = s.replace(/(^|[.!?]\s+)(so+|like|basically|actually)\s*,?\s+/gi, '$1');
   s = s.replace(/\s+/g, ' ').trim();
-
-  // Capitalize standalone "i"
   s = s.replace(/\bi\b/g, 'I');
   s = s.replace(/\bim\b/gi, "I'm");
   s = s.replace(/\bdont\b/gi, "don't");
   s = s.replace(/\bcant\b/gi, "can't");
   s = s.replace(/\bwont\b/gi, "won't");
-
-  // Fix spacing before punctuation
   s = s.replace(/\s+([.,!?;:])/g, '$1');
-
-  // Capitalize first letter of sentences
   s = s.replace(/(^|[.!?]\s+)([a-z])/g, (_, prefix: string, ch: string) => prefix + ch.toUpperCase());
 
   if (tone === 'casual') {
@@ -380,6 +360,99 @@ export function cleanDictatedTranscript(raw: string, tone: DictationTone): strin
   } else {
     if (!/[.!?]$/.test(s)) s += '.';
   }
-
   return s.trim();
 }
+
+/**
+ * Offline Writing Assist transforms (Samsung Galaxy Writing Assist / Gboard Proofread / SwiftKey Rewrite).
+ */
+export function applyWritingAssist(input: string, action: WritingAssistAction): string {
+  const text = input.trim();
+  if (!text) return input;
+
+  if (action === 'upper') return text.toUpperCase();
+  if (action === 'lower') return text.toLowerCase();
+  if (action === 'title_case') {
+    return text.replace(/\b([a-z])([a-z']*)/gi, (_, a: string, b: string) => a.toUpperCase() + b.toLowerCase());
+  }
+
+  if (action === 'bullet') {
+    const parts = text
+      .split(/(?:\n+|(?<=[.!?])\s+)/)
+      .map((p) => p.replace(/^[•\-*]\s*/, '').trim())
+      .filter(Boolean);
+    return parts.map((p) => `• ${p}`).join('\n');
+  }
+
+  if (action === 'proofread') {
+    let out = text.replace(/[ \t]+/g, ' ').replace(/\s+([.,!?;:])/g, '$1');
+    out = out.replace(/\b([A-Za-z']+)\b/g, (w) => {
+      const fix = COMMON_TYPOS[w.toLowerCase()];
+      return fix ? matchCase(w, fix) : w;
+    });
+    out = out.replace(/\bi\b/g, 'I');
+    out = out.replace(/(^|[.!?\n]\s*)([a-z])/g, (_, p: string, c: string) => p + c.toUpperCase());
+    if (!/[.!?]$/.test(out)) out += '.';
+    return out;
+  }
+
+  if (action === 'formal') {
+    let out = applyWritingAssist(text, 'proofread');
+    out = out
+      .replace(/\bhey\b/gi, 'Hello')
+      .replace(/\bhi\b/gi, 'Hello')
+      .replace(/\bthanks\b/gi, 'Thank you')
+      .replace(/\bthx\b/gi, 'Thank you')
+      .replace(/\bgonna\b/gi, 'going to')
+      .replace(/\bwanna\b/gi, 'want to')
+      .replace(/\bdon't\b/gi, 'do not')
+      .replace(/\bcan't\b/gi, 'cannot')
+      .replace(/\bwon't\b/gi, 'will not')
+      .replace(/\bI'm\b/g, 'I am')
+      .replace(/\bawesome\b/gi, 'excellent')
+      .replace(/\bcool\b/gi, 'great')
+      .replace(/!+/g, '.');
+    return out;
+  }
+
+  if (action === 'casual') {
+    let out = text
+      .replace(/\bHello\b/g, 'Hey')
+      .replace(/\bThank you\b/gi, 'Thanks')
+      .replace(/\bdo not\b/gi, "don't")
+      .replace(/\bcannot\b/gi, "can't")
+      .replace(/\bwill not\b/gi, "won't")
+      .replace(/\bI am\b/g, "I'm")
+      .replace(/\.$/, '');
+    return out;
+  }
+
+  if (action === 'concise') {
+    let out = text
+      .replace(/\b(very|really|actually|basically|definitely|just wanted to say that|please note that|in order to)\s+/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    out = out.replace(/(^|[.!?]\s+)([a-z])/g, (_, p: string, c: string) => p + c.toUpperCase());
+    if (!/[.!?]$/.test(out)) out += '.';
+    return out;
+  }
+
+  // expand
+  const polished = applyWritingAssist(text, 'proofread');
+  if (/^hello|^hi|^dear/i.test(polished)) {
+    return `${polished} Please let me know if you have any questions or need further details.`;
+  }
+  return `${polished} Thank you for your time—please let me know what works best for you.`;
+}
+
+export const WRITING_ASSIST_OPTIONS: Array<{ id: WritingAssistAction; label: string }> = [
+  { id: 'proofread', label: 'Proofread' },
+  { id: 'formal', label: 'Formal' },
+  { id: 'casual', label: 'Casual' },
+  { id: 'concise', label: 'Concise' },
+  { id: 'expand', label: 'Expand' },
+  { id: 'bullet', label: 'Bullets' },
+  { id: 'title_case', label: 'Title Case' },
+  { id: 'upper', label: 'UPPER' },
+  { id: 'lower', label: 'lower' },
+];

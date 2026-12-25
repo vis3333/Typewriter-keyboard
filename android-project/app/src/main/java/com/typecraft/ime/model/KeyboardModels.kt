@@ -6,6 +6,32 @@ enum class KeyboardLayout {
     QWERTY,
     SYMBOLS,
     EXTENDED,
+    NUMPAD,
+}
+
+enum class DisplayMode(val id: String, val label: String) {
+    STANDARD("standard", "Standard"),
+    ONE_HAND_LEFT("one_hand_left", "One-Hand L"),
+    ONE_HAND_RIGHT("one_hand_right", "One-Hand R"),
+    SPLIT("split", "Split"),
+    FLOATING("floating", "Floating"),
+}
+
+enum class SpaceLongPressAction(val id: String, val label: String) {
+    VOICE("voice", "Voice Typing"),
+    WRITING_ASSIST("writing_assist", "Writing Assist"),
+    CURSOR("cursor", "Cursor Trackpad"),
+    LANGUAGE("language", "Switch Language"),
+    EMOJI("emoji", "Emoji Panel"),
+    SETTINGS("settings", "Open Settings"),
+}
+
+enum class SettingsLongPressKey(val id: String, val label: String) {
+    COMMA("comma", "Hold Comma (,)"),
+    PERIOD("period", "Hold Period (.)"),
+    SYMBOLS("symbols", "Hold ?123"),
+    SPACE("space", "Hold Spacebar"),
+    NONE("none", "Toolbar Only"),
 }
 
 enum class ShiftMode {
@@ -42,6 +68,7 @@ data class ClipboardEntry(
     val id: Long,
     val text: String,
     val timestampMs: Long,
+    val pinned: Boolean = false,
 )
 
 object KeyboardLayouts {
@@ -49,6 +76,30 @@ object KeyboardLayouts {
         listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
         listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
         listOf("z", "x", "c", "v", "b", "n", "m"),
+    )
+
+    val azertyRows: List<List<String>> = listOf(
+        listOf("a", "z", "e", "r", "t", "y", "u", "i", "o", "p"),
+        listOf("q", "s", "d", "f", "g", "h", "j", "k", "l", "m"),
+        listOf("w", "x", "c", "v", "b", "n"),
+    )
+
+    val qwertzRows: List<List<String>> = listOf(
+        listOf("q", "w", "e", "r", "t", "z", "u", "i", "o", "p"),
+        listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+        listOf("y", "x", "c", "v", "b", "n", "m"),
+    )
+
+    val dvorakRows: List<List<String>> = listOf(
+        listOf("p", "y", "f", "g", "c", "r", "l"),
+        listOf("a", "o", "e", "u", "i", "d", "h", "t", "n", "s"),
+        listOf("q", "j", "k", "x", "b", "m", "w", "v", "z"),
+    )
+
+    val colemakRows: List<List<String>> = listOf(
+        listOf("q", "w", "f", "p", "g", "j", "l", "u", "y"),
+        listOf("a", "r", "s", "t", "d", "h", "n", "e", "i", "o"),
+        listOf("z", "x", "c", "v", "b", "k", "m"),
     )
 
     val symbolRows: List<List<String>> = listOf(
@@ -62,6 +113,21 @@ object KeyboardLayouts {
         listOf("£", "¢", "€", "¥", "^", "°", "=", "{", "}", "\\"),
         listOf("%", "©", "®", "™", "✓", "[", "]"),
     )
+
+    val numpadRows: List<List<String>> = listOf(
+        listOf("1", "2", "3", "+"),
+        listOf("4", "5", "6", "-"),
+        listOf("7", "8", "9", "*"),
+        listOf(".", "0", "/", "="),
+    )
+
+    fun letterRowsFor(variant: String): List<List<String>> = when (variant.lowercase()) {
+        "azerty" -> azertyRows
+        "qwertz" -> qwertzRows
+        "dvorak" -> dvorakRows
+        "colemak" -> colemakRows
+        else -> qwertyRows
+    }
 
     val accentAlternates: Map<String, List<String>> = mapOf(
         "a" to listOf("á", "à", "â", "ä", "ã", "å", "æ"),
