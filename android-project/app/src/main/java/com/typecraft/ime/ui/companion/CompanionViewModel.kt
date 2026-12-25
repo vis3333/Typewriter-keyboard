@@ -61,6 +61,24 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     fun setHapticStrength(strength: Float) = viewModelScope.launch { prefsRepo.setHapticStrength(strength) }
     fun setKeyHeightDp(heightDp: Int) = viewModelScope.launch { prefsRepo.setKeyHeightDp(heightDp) }
     fun setShowKeyPopup(show: Boolean) = viewModelScope.launch { prefsRepo.setShowKeyPopup(show) }
+    fun setShowAltHints(show: Boolean) = viewModelScope.launch { prefsRepo.setShowAltHints(show) }
+    fun setShowNumberRow(show: Boolean) = viewModelScope.launch { prefsRepo.setShowNumberRow(show) }
     fun setShowSuggestions(enabled: Boolean) = viewModelScope.launch { prefsRepo.setShowSuggestions(enabled) }
+    fun setSpellCheckEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setSpellCheckEnabled(enabled) }
+    fun setAutoCorrect(enabled: Boolean) = viewModelScope.launch { prefsRepo.setAutoCorrect(enabled) }
+    fun setAutoCapitalize(enabled: Boolean) = viewModelScope.launch { prefsRepo.setAutoCapitalize(enabled) }
+    fun setDoubleSpacePeriod(enabled: Boolean) = viewModelScope.launch { prefsRepo.setDoubleSpacePeriod(enabled) }
+    fun setAutoSpaceAfterPunctuation(enabled: Boolean) = viewModelScope.launch { prefsRepo.setAutoSpaceAfterPunctuation(enabled) }
+    fun setEmojiButtonEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setEmojiButtonEnabled(enabled) }
+    fun setCursorScrubEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setCursorScrubEnabled(enabled) }
+    fun setIncognitoMode(enabled: Boolean) = viewModelScope.launch { prefsRepo.setIncognitoMode(enabled) }
     fun setToolbarCollapsed(collapsed: Boolean) = viewModelScope.launch { prefsRepo.setToolbarCollapsed(collapsed) }
+    fun setVoiceButtonEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setVoiceButtonEnabled(enabled) }
+    fun setAiPredictionsEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setAiPredictionsEnabled(enabled) }
+    fun setAiWritingAssistEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setAiWritingAssistEnabled(enabled) }
+    fun setEmojiSuggestionsEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setEmojiSuggestionsEnabled(enabled) }
+    fun setSmartWritingEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setSmartWritingEnabled(enabled) }
+    fun setInlineCalculatorEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setInlineCalculatorEnabled(enabled) }
+    fun setTextShortcutsEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setTextShortcutsEnabled(enabled) }
+    fun setReduceMotionEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setReduceMotionEnabled(enabled) }
 }

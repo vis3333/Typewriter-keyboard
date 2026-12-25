@@ -70,6 +70,7 @@ fun MechanicalKeycap(
     longPressDigit: String? = null,
     resetToken: Int = 0,
     longPressDelayMs: Long = 360L,
+    reduceMotion: Boolean = false,
     onPressStart: () -> Unit = {},
     onTrigger: (overrideChar: String?) -> Unit,
     onSwipeLeft: (() -> Unit)? = null,
@@ -99,7 +100,7 @@ fun MechanicalKeycap(
         repeatActive = false
     }
 
-    val targetOffsetY by animateDpAsState(
+    val animatedOffsetY by animateDpAsState(
         targetValue = if (isPressed) 3.dp else 0.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -107,12 +108,14 @@ fun MechanicalKeycap(
         ),
         label = "keycapTravel",
     )
+    val targetOffsetY = if (reduceMotion) (if (isPressed) 3.dp else 0.dp) else animatedOffsetY
 
-    val bevelHeightDp by animateDpAsState(
+    val animatedBevelHeightDp by animateDpAsState(
         targetValue = if (isPressed) 1.dp else 4.dp,
         animationSpec = spring(stiffness = Spring.StiffnessHigh),
         label = "keycapBevel",
     )
+    val bevelHeightDp = if (reduceMotion) (if (isPressed) 1.dp else 4.dp) else animatedBevelHeightDp
 
     val faceColor = when (variant) {
         KeyVariant.ACCENT -> theme.accentFace

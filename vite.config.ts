@@ -1,14 +1,26 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import 'dotenv/config';
+import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {createAiRouter} from './server/aiRoutes';
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'typecraft-ai-api',
+        configureServer(server) {
+          const apiApp = express();
+          apiApp.use(express.json({limit: '64kb'}));
+          apiApp.use('/api/ai', createAiRouter());
+          server.middlewares.use(apiApp);
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

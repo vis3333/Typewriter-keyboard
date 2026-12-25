@@ -22,7 +22,13 @@ export type WritingAssistAction =
 export interface SuggestionItem {
   word: string;
   isCorrection?: boolean;
-  source?: 'dict' | 'personal' | 'bilingual' | 'next';
+  source?: 'dict' | 'personal' | 'bilingual' | 'next' | 'emoji' | 'math' | 'shortcut' | 'ai';
+  replaceLen?: number;
+}
+
+export interface TextShortcut {
+  trigger: string;
+  expansion: string;
 }
 
 export interface SpellCheckIssue {
@@ -30,6 +36,117 @@ export interface SpellCheckIssue {
   suggestion: string;
   start: number;
   end: number;
+}
+
+export const DEFAULT_TEXT_SHORTCUTS: TextShortcut[] = [
+  { trigger: 'omw', expansion: 'On my way!' },
+  { trigger: 'brb', expansion: 'Be right back!' },
+  { trigger: 'ty', expansion: 'Thank you so much!' },
+  { trigger: 'np', expansion: 'No problem at all!' },
+  { trigger: 'lmk', expansion: 'Let me know what works best.' },
+  { trigger: 'tbh', expansion: 'To be honest,' },
+  { trigger: 'sig', expansion: 'Best regards,\nTypeCraft User' },
+];
+
+export const EMOJI_KEYWORD_MAP: Record<string, string> = {
+  happy: '😊', joy: '😄', smile: '😀', lol: '😂', haha: '😂', funny: '🤣',
+  love: '❤️', heart: '❤️', miss: '🥹', cute: '🥹', wow: '🤩', cool: '😎',
+  awesome: '🔥', fire: '🔥', lit: '🔥', great: '👍', good: '👍', ok: '👍', yes: '✅',
+  done: '✅', fixed: '✅', no: '❌', wrong: '❌', thanks: '🙏', thank: '🙏', please: '🙏',
+  party: '🎉', congrats: '🎉', celebrate: '🥳', birthday: '🎂', coffee: '☕', tea: '🍵',
+  matcha: '🍵', food: '🍕', pizza: '🍕', burger: '🍔', morning: '☀️', night: '🌙',
+  sleep: '😴', tired: '😴', sad: '😢', cry: '😭', sorry: '🙏', angry: '😡',
+  idea: '💡', smart: '🧠', think: '🤔', ai: '✨', magic: '✨', sparkle: '✨',
+  fast: '⚡', speed: '⚡', rocket: '🚀', launch: '🚀', keyboard: '⌨️', type: '⌨️',
+  phone: '📱', call: '📞', email: '📧', note: '📝', write: '✍️', work: '💻',
+  money: '💰', pay: '💰', music: '🎵', movie: '🎬', game: '🎮', win: '🏆',
+  goal: '🎯', home: '🏠', car: '🚗', flight: '✈️', time: '⏰', calendar: '📅',
+  meeting: '🤝', deal: '🤝', star: '⭐', theme: '🎨', sound: '🔊', mic: '🎙️',
+  voice: '🎙️', lock: '🔒', rain: '🌧️', snow: '❄️', sun: '☀️', flower: '🌸',
+};
+
+/**
+ * Safe recursive-descent arithmetic evaluator (no eval/Function).
+ * Evaluates trailing expressions ending with '=' like "12+8=" or "25*4=".
+ */
+export function evaluateInlineMath(textBeforeCursor: string): { expr: string; result: string } | null {
+  const match = textBeforeCursor.match(/((?:\d+(?:\.\d+)?|\s*[+\-*/()]\s*)+)=$/);
+  if (!match) return null;
+  const rawExpr = match[1].trim();
+  if (!/[+\-*/]/.test(rawExpr) || rawExpr.length > 48) return null;
+
+  const tokens = rawExpr.match(/\d+(?:\.\d+)?|[+\-*/()]/g);
+  if (!tokens || tokens.length === 0) return null;
+
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const consume = () => tokens[pos++];
+
+  function parsePrimary(): number {
+    const tok = peek();
+    if (tok === '(') {
+      consume();
+      const val = parseExpr();
+      if (peek() !== ')') throw new Error('Missing )');
+      consume();
+      return val;
+    }
+    if (tok === '-') {
+      consume();
+      return -parsePrimary();
+    }
+    if (tok === '+') {
+      consume();
+      return parsePrimary();
+    }
+    if (tok === undefined || !/^\d+(?:\.\d+)?$/.test(tok)) {
+      throw new Error('Unexpected token');
+    }
+    consume();
+    return Number(tok);
+  }
+
+  function parseTerm(): number {
+    let val = parsePrimary();
+    while (peek() === '*' || peek() === '/') {
+      const op = consume();
+      const rhs = parsePrimary();
+      if (op === '*') val *= rhs;
+      else {
+        if (rhs === 0) throw new Error('Division by zero');
+        val /= rhs;
+      }
+    }
+    return val;
+  }
+
+  function parseExpr(): number {
+    let val = parseTerm();
+    while (peek() === '+' || peek() === '-') {
+      const op = consume();
+      const rhs = parseTerm();
+      val = op === '+' ? val + rhs : val - rhs;
+    }
+    return val;
+  }
+
+  try {
+    const num = parseExpr();
+    if (pos !== tokens.length || !Number.isFinite(num)) return null;
+    const formatted = Number.isInteger(num) ? String(num) : String(Number(num.toFixed(4)));
+    return { expr: `${rawExpr}=`, result: formatted };
+  } catch {
+    return null;
+  }
+}
+
+export function detectClipboardChipKind(text: string): 'url' | 'email' | 'otp' | 'phone' | 'text' {
+  const t = text.trim();
+  if (/^https?:\/\/\S+$/i.test(t)) return 'url';
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) return 'email';
+  if (/^\d{4,8}$/.test(t)) return 'otp';
+  if (/^\+?[\d\s\-()]{7,18}$/.test(t) && /\d{7,}/.test(t.replace(/\D/g, ''))) return 'phone';
+  return 'text';
 }
 
 const CORE_ENGLISH_WORDS: string[] = [
@@ -192,18 +309,45 @@ function matchCase(source: string, target: string): string {
   return target;
 }
 
+export interface SmartSuggestionOptions {
+  shortcuts?: TextShortcut[];
+  emojiSuggestions?: boolean;
+  inlineCalculator?: boolean;
+}
+
 export function getWordSuggestions(
   text: string,
   cursorPos: number,
   personalWords: string[],
   secondaryLang: SecondaryLanguage,
+  options: SmartSuggestionOptions = {},
 ): SuggestionItem[] {
+  const safeCursor = Math.max(0, Math.min(text.length, cursorPos));
+  const before = text.slice(0, safeCursor);
+
+  if (options.inlineCalculator !== false) {
+    const math = evaluateInlineMath(before);
+    if (math) {
+      return [
+        { word: `${math.result}`, source: 'math', replaceLen: 0 },
+        { word: `${math.expr}${math.result}`, source: 'math', replaceLen: math.expr.length },
+      ];
+    }
+  }
+
   const { word, prevWord } = getActiveWordToken(text, cursorPos);
   const lower = word.toLowerCase();
 
   if (!lower) {
     const nextList = NEXT_WORD_MAP[prevWord] ?? ['the', 'to', 'and'];
-    return nextList.slice(0, 3).map((w) => ({ word: w, source: 'next' }));
+    const base: SuggestionItem[] = nextList.slice(0, 3).map((w) => ({ word: w, source: 'next' }));
+    if (options.emojiSuggestions && prevWord) {
+      const em = EMOJI_KEYWORD_MAP[prevWord];
+      if (em) {
+        return [{ word: em, source: 'emoji' as const, replaceLen: 0 }, base[0], base[1]].filter(Boolean);
+      }
+    }
+    return base;
   }
 
   const bilingualPool = secondaryLang === 'none' ? [] : SECONDARY_DICTIONARIES[secondaryLang];
@@ -211,6 +355,21 @@ export function getWordSuggestions(
   const pool = [...personalWords, ...CORE_ENGLISH_WORDS, ...bilingualPool];
   const uniqueSeen = new Set<string>();
   const results: SuggestionItem[] = [];
+
+  if (options.shortcuts && options.shortcuts.length > 0) {
+    const sc = options.shortcuts.find((s) => s.trigger.toLowerCase() === lower);
+    if (sc) {
+      results.push({ word: sc.expansion, source: 'shortcut', replaceLen: word.length });
+      uniqueSeen.add(sc.expansion.toLowerCase());
+    }
+  }
+
+  if (options.emojiSuggestions) {
+    const em = EMOJI_KEYWORD_MAP[lower];
+    if (em) {
+      results.push({ word: em, source: 'emoji', replaceLen: 0 });
+    }
+  }
 
   const knownFix = !personalLower.has(lower) ? COMMON_TYPOS[lower] : undefined;
   if (knownFix && knownFix.toLowerCase() !== lower) {

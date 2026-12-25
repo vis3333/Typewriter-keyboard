@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Backspace
@@ -43,8 +44,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VolumeOff
@@ -63,8 +66,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,6 +110,8 @@ fun TypeCraftKeyboardView(
     onToggleToolbarCollapsed: () -> Unit = {},
     onCycleSoundProfile: () -> Unit = {},
     onOpenAppSettings: () -> Unit = {},
+    onStartVoiceTyping: () -> Unit = {},
+    onRecordRecentEmoji: (String) -> Unit = {},
     onShiftTap: () -> Unit,
     onBackspacePress: () -> Unit,
     onBackspaceSwipeLeft: () -> Unit = {},
@@ -364,7 +371,21 @@ fun TypeCraftKeyboardView(
                         }
                     }
 
-                    // Far Right: Dedicated Auto-Prediction On/Off Toggle
+                    // Right: Speak-to-Type Mic Button (when enabled) + Auto-Prediction Toggle
+                    if (settings.voiceButtonEnabled) {
+                        IconButton(
+                            onClick = onStartVoiceTyping,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = "Speak to type",
+                                tint = theme.toolbarText,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+
                     IconButton(
                         onClick = onTogglePredictions,
                         modifier = Modifier.size(34.dp),
@@ -452,7 +473,14 @@ fun TypeCraftKeyboardView(
                         )
                         Spacer(Modifier.height(4.dp))
                         val toggleDefs = listOf(
+                            Triple("voiceButtonEnabled", "Voice Mic", settings.voiceButtonEnabled),
                             Triple("emojiButtonEnabled", "Emoji Button", settings.emojiButtonEnabled),
+                            Triple("aiPredictionsEnabled", "AI Predictions", settings.aiPredictionsEnabled),
+                            Triple("aiWritingAssistEnabled", "AI Assist", settings.aiWritingAssistEnabled),
+                            Triple("emojiSuggestionsEnabled", "Emoji Suggest", settings.emojiSuggestionsEnabled),
+                            Triple("smartWritingEnabled", "Smart Writing", settings.smartWritingEnabled),
+                            Triple("inlineCalculatorEnabled", "Inline Math", settings.inlineCalculatorEnabled),
+                            Triple("textShortcutsEnabled", "Text Shortcuts", settings.textShortcutsEnabled),
                             Triple("spellCheckEnabled", "Spell Check", settings.spellCheckEnabled),
                             Triple("autoCorrect", "Auto-Correction", settings.autoCorrect),
                             Triple("showSuggestions", "Word Suggestions", settings.showSuggestions),
@@ -463,6 +491,7 @@ fun TypeCraftKeyboardView(
                             Triple("showKeyPopup", "Key Popup", settings.showKeyPopup),
                             Triple("showAltHints", "Alt Hints", settings.showAltHints),
                             Triple("cursorScrubEnabled", "Space Scrubbing", settings.cursorScrubEnabled),
+                            Triple("reduceMotionEnabled", "Fast Mode", settings.reduceMotionEnabled),
                             Triple("incognitoMode", "Incognito Mode", settings.incognitoMode),
                         )
                         FlowRow(
@@ -656,28 +685,179 @@ fun TypeCraftKeyboardView(
                 HorizontalDivider(color = theme.deckBorder, thickness = 1.dp)
             }
 
-            // Emoji & Kaomoji Drawer
+            // Gboard-style Categorized & Searchable Emoji / Kaomoji Drawer
             if (activeDrawer == ToolbarDrawer.EMOJI) {
-                LazyRow(
+                var selectedEmojiCat by remember { mutableStateOf("Smileys") }
+                var emojiSearch by remember { mutableStateOf("") }
+                val recentList = remember(settings.recentEmojis) {
+                    settings.recentEmojis.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                }
+                val emojiCatalog = remember {
+                    listOf(
+                        Triple("😀", "Smileys", "grin happy smile"),
+                        Triple("😄", "Smileys", "smile happy joy"),
+                        Triple("😂", "Smileys", "laugh cry lol funny"),
+                        Triple("🤣", "Smileys", "rofl laugh hilarious"),
+                        Triple("😊", "Smileys", "blush warm happy"),
+                        Triple("😍", "Smileys", "love heart eyes"),
+                        Triple("😎", "Smileys", "cool shades"),
+                        Triple("🤔", "Smileys", "think hmm idea"),
+                        Triple("😢", "Smileys", "sad cry tear"),
+                        Triple("😭", "Smileys", "sob cry"),
+                        Triple("😮", "Smileys", "wow surprise"),
+                        Triple("🥳", "Smileys", "party celebrate"),
+                        Triple("😴", "Smileys", "sleep tired"),
+                        Triple("😇", "Smileys", "angel innocent"),
+                        Triple("🤩", "Smileys", "star struck wow"),
+                        Triple("🙏", "Gestures", "thanks please pray"),
+                        Triple("👍", "Gestures", "ok good yes thumbs up"),
+                        Triple("👎", "Gestures", "no bad thumbs down"),
+                        Triple("👏", "Gestures", "clap applause"),
+                        Triple("🙌", "Gestures", "hooray praise"),
+                        Triple("👌", "Gestures", "ok perfect"),
+                        Triple("👋", "Gestures", "hi hello wave bye"),
+                        Triple("🤝", "Gestures", "handshake deal"),
+                        Triple("💪", "Gestures", "strong flex"),
+                        Triple("✌️", "Gestures", "peace victory"),
+                        Triple("❤️", "Hearts", "love red heart"),
+                        Triple("🧡", "Hearts", "orange heart"),
+                        Triple("💛", "Hearts", "yellow heart"),
+                        Triple("💚", "Hearts", "green heart"),
+                        Triple("💙", "Hearts", "blue heart"),
+                        Triple("💜", "Hearts", "purple heart"),
+                        Triple("🖤", "Hearts", "black heart"),
+                        Triple("🤍", "Hearts", "white heart"),
+                        Triple("💯", "Hearts", "100 perfect"),
+                        Triple("🔥", "Objects", "fire hot lit"),
+                        Triple("✨", "Objects", "sparkle magic clean"),
+                        Triple("🎉", "Objects", "party confetti celebrate"),
+                        Triple("🚀", "Objects", "rocket launch fast"),
+                        Triple("⚡", "Objects", "lightning fast zap"),
+                        Triple("💡", "Objects", "idea bulb light"),
+                        Triple("⌨️", "Objects", "keyboard type mechanical"),
+                        Triple("🎵", "Objects", "music song"),
+                        Triple("☕", "Objects", "coffee drink morning"),
+                        Triple("⭐", "Objects", "star favorite"),
+                        Triple("☀️", "Objects", "sun bright day"),
+                        Triple("🌙", "Objects", "moon night"),
+                        Triple("✅", "Objects", "check done yes"),
+                        Triple("📌", "Objects", "pin save"),
+                    )
+                }
+                val emojiTabs = listOf("Recent", "Smileys", "Gestures", "Hearts", "Objects", "Kaomoji")
+                val visibleItems = remember(selectedEmojiCat, emojiSearch, recentList) {
+                    val q = emojiSearch.trim().lowercase()
+                    when {
+                        q.isNotEmpty() -> emojiCatalog
+                            .filter { it.first.contains(q) || it.third.contains(q) || it.second.lowercase().contains(q) }
+                            .map { it.first }
+                        selectedEmojiCat == "Recent" -> recentList
+                        selectedEmojiCat == "Kaomoji" -> WritingAssistEngine.kaomojiList
+                        else -> emojiCatalog.filter { it.second == selectedEmojiCat }.map { it.first }
+                    }
+                }
+
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(max = 210.dp)
                         .background(theme.toolbarBg)
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(WritingAssistEngine.kaomojiList + listOf("😀", "😂", "🔥", "✨", "👍", "❤️", "🎉", "⚡", "💡", "⌨️", "🚀", "💯")) { sym ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(theme.keyFace)
-                                .border(1.dp, theme.keyBorder, RoundedCornerShape(8.dp))
-                                .clickable {
-                                    onKeyFeedback(KeyAudioKind.LETTER)
-                                    onCommitText(sym)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(theme.keyFace)
+                            .border(1.dp, theme.keyBorder, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = theme.toolbarMuted,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        BasicTextField(
+                            value = emojiSearch,
+                            onValueChange = { emojiSearch = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = theme.keyText, fontSize = 12.sp),
+                            cursorBrush = SolidColor(theme.accentFace),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { inner ->
+                                if (emojiSearch.isEmpty()) {
+                                    Text("Search emoji...", color = theme.toolbarMuted, fontSize = 12.sp)
                                 }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                        ) {
-                            Text(text = sym, color = theme.keyText, fontSize = 14.sp)
+                                inner()
+                            },
+                        )
+                    }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(emojiTabs) { tab ->
+                            val active = tab == selectedEmojiCat && emojiSearch.isBlank()
+                            Column(
+                                modifier = Modifier
+                                    .clickable {
+                                        emojiSearch = ""
+                                        selectedEmojiCat = tab
+                                    }
+                                    .padding(vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = tab,
+                                    color = if (active) theme.accentFace else theme.toolbarMuted,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                                if (active) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 2.dp)
+                                            .width(24.dp)
+                                            .height(2.dp)
+                                            .background(theme.accentFace),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 125.dp)) {
+                        item {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                visibleItems.forEach { sym ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(theme.keyFace)
+                                            .border(1.dp, theme.keyBorder, RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                onKeyFeedback(KeyAudioKind.LETTER)
+                                                onCommitText(sym)
+                                                if (selectedEmojiCat != "Kaomoji") {
+                                                    onRecordRecentEmoji(sym)
+                                                }
+                                            }
+                                            .padding(horizontal = 9.dp, vertical = 7.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = sym,
+                                            color = theme.keyText,
+                                            fontSize = if (selectedEmojiCat == "Kaomoji") 12.sp else 18.sp,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -790,6 +970,7 @@ fun TypeCraftKeyboardView(
                                         showAltHints = false,
                                         resetToken = uiResetToken,
                                         longPressDelayMs = settings.longPressDelayMs.toLong(),
+                                        reduceMotion = settings.reduceMotionEnabled,
                                         modifier = Modifier.weight(1f),
                                         onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
                                         onTrigger = { onCommitText(numKey) },
@@ -887,6 +1068,7 @@ fun TypeCraftKeyboardView(
                                         showAltHints = settings.showAltHints,
                                         resetToken = uiResetToken,
                                         longPressDelayMs = settings.longPressDelayMs.toLong(),
+                                        reduceMotion = settings.reduceMotionEnabled,
                                         modifier = Modifier.weight(1f),
                                         onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
                                         onTrigger = { override -> onCommitText(override ?: num) },
@@ -925,6 +1107,7 @@ fun TypeCraftKeyboardView(
                                     showAltHints = settings.showAltHints || digitHint != null,
                                     resetToken = uiResetToken,
                                     longPressDelayMs = settings.longPressDelayMs.toLong(),
+                                    reduceMotion = settings.reduceMotionEnabled,
                                     modifier = Modifier.weight(1f),
                                     onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
                                     onTrigger = { override -> onCommitText(override ?: display) },
@@ -959,6 +1142,7 @@ fun TypeCraftKeyboardView(
                                     showAltHints = settings.showAltHints,
                                     resetToken = uiResetToken,
                                     longPressDelayMs = settings.longPressDelayMs.toLong(),
+                                    reduceMotion = settings.reduceMotionEnabled,
                                     modifier = Modifier.weight(1f),
                                     onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
                                     onTrigger = { override -> onCommitText(override ?: display) },
@@ -1032,6 +1216,7 @@ fun TypeCraftKeyboardView(
                                     showAltHints = settings.showAltHints,
                                     resetToken = uiResetToken,
                                     longPressDelayMs = settings.longPressDelayMs.toLong(),
+                                    reduceMotion = settings.reduceMotionEnabled,
                                     modifier = Modifier.weight(1f),
                                     onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
                                     onTrigger = { override -> onCommitText(override ?: display) },
@@ -1111,13 +1296,42 @@ fun TypeCraftKeyboardView(
                             } else null,
                         )
 
+                        // Dedicated Gboard-style Emoji Button left of Spacebar
+                        if (settings.emojiButtonEnabled) {
+                            MechanicalKeycap(
+                                label = "",
+                                popupText = null,
+                                theme = theme,
+                                keyHeight = keyHeight,
+                                variant = KeyVariant.MODIFIER,
+                                activeState = activeDrawer == ToolbarDrawer.EMOJI,
+                                showPopup = false,
+                                resetToken = uiResetToken,
+                                reduceMotion = settings.reduceMotionEnabled,
+                                modifier = Modifier.weight(1f),
+                                onPressStart = { onKeyFeedback(KeyAudioKind.SPACE) },
+                                onTrigger = {
+                                    onDrawerChange(
+                                        if (activeDrawer == ToolbarDrawer.EMOJI) ToolbarDrawer.NONE else ToolbarDrawer.EMOJI,
+                                    )
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EmojiEmotions,
+                                    contentDescription = "Open emoji picker",
+                                    tint = if (activeDrawer == ToolbarDrawer.EMOJI) theme.accentFace else theme.modifierText,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                        }
+
                         // Spacebar Trackpad Cursor Control (18.dp per step) & configurable long-press action
                         val scrubThresholdPx = with(LocalDensity.current) { 18.dp.toPx() }
                         var scrubAccum by remember { mutableFloatStateOf(0f) }
 
                         Box(
                             modifier = Modifier
-                                .weight(4.5f)
+                                .weight(if (settings.emojiButtonEnabled) 3.7f else 4.5f)
                                 .height(keyHeight + 4.dp)
                                 .pointerInput(settings.cursorScrubEnabled) {
                                     if (!settings.cursorScrubEnabled) return@pointerInput
@@ -1156,6 +1370,7 @@ fun TypeCraftKeyboardView(
                                         onLongPress = {
                                             val action = if (settings.settingsLongPressKey == "space") "settings" else settings.spaceLongPressAction
                                             when (action) {
+                                                "voice" -> onStartVoiceTyping()
                                                 "writing_assist" -> onDrawerChange(ToolbarDrawer.ASSIST)
                                                 "cursor" -> onDrawerChange(ToolbarDrawer.EDIT)
                                                 "emoji" -> onDrawerChange(ToolbarDrawer.EMOJI)

@@ -57,6 +57,15 @@ data class KeyboardSettings(
     val displayMode: String = "standard",
     val layoutVariant: String = "qwerty",
     val toolbarCollapsed: Boolean = false,
+    val voiceButtonEnabled: Boolean = true,
+    val aiPredictionsEnabled: Boolean = true,
+    val aiWritingAssistEnabled: Boolean = true,
+    val emojiSuggestionsEnabled: Boolean = true,
+    val smartWritingEnabled: Boolean = true,
+    val inlineCalculatorEnabled: Boolean = true,
+    val textShortcutsEnabled: Boolean = true,
+    val reduceMotionEnabled: Boolean = false,
+    val recentEmojis: String = "😀,😂,❤️,🔥,👍,✨,🙏,🎉",
 )
 
 class KeyboardPreferencesRepository(private val context: Context) {
@@ -88,6 +97,15 @@ class KeyboardPreferencesRepository(private val context: Context) {
         val DISPLAY_MODE = stringPreferencesKey("display_mode")
         val LAYOUT_VARIANT = stringPreferencesKey("layout_variant")
         val TOOLBAR_COLLAPSED = booleanPreferencesKey("toolbar_collapsed")
+        val VOICE_BUTTON_ENABLED = booleanPreferencesKey("voice_button_enabled")
+        val AI_PREDICTIONS_ENABLED = booleanPreferencesKey("ai_predictions_enabled")
+        val AI_WRITING_ASSIST_ENABLED = booleanPreferencesKey("ai_writing_assist_enabled")
+        val EMOJI_SUGGESTIONS_ENABLED = booleanPreferencesKey("emoji_suggestions_enabled")
+        val SMART_WRITING_ENABLED = booleanPreferencesKey("smart_writing_enabled")
+        val INLINE_CALCULATOR_ENABLED = booleanPreferencesKey("inline_calculator_enabled")
+        val TEXT_SHORTCUTS_ENABLED = booleanPreferencesKey("text_shortcuts_enabled")
+        val REDUCE_MOTION_ENABLED = booleanPreferencesKey("reduce_motion_enabled")
+        val RECENT_EMOJIS = stringPreferencesKey("recent_emojis")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = context.keyboardDataStore.data.map { prefs ->
@@ -124,6 +142,15 @@ class KeyboardPreferencesRepository(private val context: Context) {
             displayMode = prefs[Keys.DISPLAY_MODE] ?: "standard",
             layoutVariant = prefs[Keys.LAYOUT_VARIANT] ?: "qwerty",
             toolbarCollapsed = prefs[Keys.TOOLBAR_COLLAPSED] ?: false,
+            voiceButtonEnabled = prefs[Keys.VOICE_BUTTON_ENABLED] ?: true,
+            aiPredictionsEnabled = prefs[Keys.AI_PREDICTIONS_ENABLED] ?: true,
+            aiWritingAssistEnabled = prefs[Keys.AI_WRITING_ASSIST_ENABLED] ?: true,
+            emojiSuggestionsEnabled = prefs[Keys.EMOJI_SUGGESTIONS_ENABLED] ?: true,
+            smartWritingEnabled = prefs[Keys.SMART_WRITING_ENABLED] ?: true,
+            inlineCalculatorEnabled = prefs[Keys.INLINE_CALCULATOR_ENABLED] ?: true,
+            textShortcutsEnabled = prefs[Keys.TEXT_SHORTCUTS_ENABLED] ?: true,
+            reduceMotionEnabled = prefs[Keys.REDUCE_MOTION_ENABLED] ?: false,
+            recentEmojis = prefs[Keys.RECENT_EMOJIS] ?: "😀,😂,❤️,🔥,👍,✨,🙏,🎉",
         )
     }
 
@@ -232,5 +259,49 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
     suspend fun setToolbarCollapsed(collapsed: Boolean) {
         context.keyboardDataStore.edit { it[Keys.TOOLBAR_COLLAPSED] = collapsed }
+    }
+
+    suspend fun setVoiceButtonEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.VOICE_BUTTON_ENABLED] = enabled }
+    }
+
+    suspend fun setAiPredictionsEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.AI_PREDICTIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setAiWritingAssistEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.AI_WRITING_ASSIST_ENABLED] = enabled }
+    }
+
+    suspend fun setEmojiSuggestionsEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.EMOJI_SUGGESTIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setSmartWritingEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.SMART_WRITING_ENABLED] = enabled }
+    }
+
+    suspend fun setInlineCalculatorEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.INLINE_CALCULATOR_ENABLED] = enabled }
+    }
+
+    suspend fun setTextShortcutsEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.TEXT_SHORTCUTS_ENABLED] = enabled }
+    }
+
+    suspend fun setReduceMotionEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.REDUCE_MOTION_ENABLED] = enabled }
+    }
+
+    suspend fun recordRecentEmoji(emoji: String) {
+        val clean = emoji.trim()
+        if (clean.isEmpty()) return
+        context.keyboardDataStore.edit { prefs ->
+            val current = (prefs[Keys.RECENT_EMOJIS] ?: "😀,😂,❤️,🔥,👍,✨,🙏,🎉")
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && it != clean }
+            prefs[Keys.RECENT_EMOJIS] = (listOf(clean) + current).take(24).joinToString(",")
+        }
     }
 }

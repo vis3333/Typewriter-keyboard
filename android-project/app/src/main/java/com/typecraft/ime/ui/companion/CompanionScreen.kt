@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,7 +61,10 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsState()
     val status by viewModel.imeStatus.collectAsState()
-    var testText by remember { mutableStateOf("Tap here to test your mechanical switches and keycap travel.") }
+    var activeTab by remember { mutableIntStateOf(0) }
+    var testText by remember { mutableStateOf("Tap here to test your mechanical switches, emoji picker, and smart suggestions.") }
+    var themeQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("All") }
 
     val paperBg = Color(0xFFFBF9F3)
     val ink = Color(0xFF171717)
@@ -66,285 +72,355 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
     val crimson = Color(0xFFB92B27)
     val hairline = Color(0x18171717)
 
+    val categories = remember {
+        listOf("All") + KeyboardThemes.all.map { it.category }.distinct()
+    }
+    val filteredThemes = remember(themeQuery, selectedCategory) {
+        val q = themeQuery.trim().lowercase()
+        KeyboardThemes.all.filter { theme ->
+            val catMatch = selectedCategory == "All" || theme.category == selectedCategory
+            val qMatch = q.isEmpty() || theme.name.lowercase().contains(q) || theme.category.lowercase().contains(q)
+            catMatch && qMatch
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFF4F2EE))
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         // Header
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 text = "TypeCraft IME",
-                fontSize = 30.sp,
+                fontSize = 28.sp,
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.SemiBold,
                 color = ink,
             )
             Text(
-                text = "Enable the keyboard, choose your switch acoustics, and test every keycap below.",
-                fontSize = 14.sp,
+                text = "Configure every typing feature, try live voice & AI tools, or open the dedicated Theme Studio.",
+                fontSize = 13.sp,
                 color = muted,
-                lineHeight = 20.sp,
+                lineHeight = 19.sp,
             )
         }
 
-        // 1. 2-Step Setup Wizard
-        Column(
+        // Top Navigation Tabs: Setup & Test | Settings | Theme Studio
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(Color.White)
-                .border(1.dp, hairline, RoundedCornerShape(16.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .border(1.dp, hairline, RoundedCornerShape(12.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = "01. Setup Wizard",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = ink,
-            )
-
-            SetupStepRow(
-                stepLabel = "Step 1 · Enable in System Settings",
-                detail = if (status.isEnabled) "TypeCraft is enabled." else "Allow TypeCraft in Android Language & Input settings.",
-                done = status.isEnabled,
-                buttonLabel = if (status.isEnabled) "Enabled" else "Open Settings",
-                crimson = crimson,
-                ink = ink,
-                muted = muted,
-                onClick = {
-                    val intent = Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(intent)
-                },
-            )
-
-            HorizontalDivider(color = hairline)
-
-            SetupStepRow(
-                stepLabel = "Step 2 · Switch active keyboard",
-                detail = if (status.isSelected) "TypeCraft is your active input method." else "Pick TypeCraft Mechanical Keyboard from the selector.",
-                done = status.isSelected,
-                buttonLabel = if (status.isSelected) "Selected" else "Choose IME",
-                crimson = crimson,
-                ink = ink,
-                muted = muted,
-                onClick = {
-                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-                    imm.showInputMethodPicker()
-                    viewModel.refreshImeStatus()
-                },
-            )
-        }
-
-        // 2. Vintage Paper Live Typewriter Playground
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(paperBg)
-                .border(1.dp, Color(0x26403A30), RoundedCornerShape(16.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = "02. Live Typewriter Playground",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = ink,
-            )
-            OutlinedTextField(
-                value = testText,
-                onValueChange = { testText = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(140.dp),
-                textStyle = TextStyle(
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 17.sp,
-                    lineHeight = 25.sp,
-                    color = ink,
-                ),
-                placeholder = { Text("Begin typing to hear your switches...") },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = crimson,
-                    unfocusedBorderColor = hairline,
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                ),
-            )
-        }
-
-        // 3. Customization Studio
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color.White)
-                .border(1.dp, hairline, RoundedCornerShape(16.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                text = "03. Customization Studio",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = ink,
-            )
-
-            // Themes
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Keycap Theme", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = muted)
-                KeyboardThemes.all.take(12).forEach { theme ->
-                    val active = settings.skinId == theme.id
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) Color(0xFFF4F2EE) else Color.Transparent)
-                            .border(
-                                width = if (active) 1.5.dp else 1.dp,
-                                color = if (active) crimson else hairline,
-                                shape = RoundedCornerShape(12.dp),
-                            )
-                            .clickable { viewModel.setSkinId(theme.id) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column {
-                            Text(theme.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = ink)
-                            Text(theme.eraLabel, fontSize = 12.sp, color = muted)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.size(16.dp).clip(CircleShape).background(theme.keyFace).border(1.dp, hairline, CircleShape))
-                            Box(Modifier.size(16.dp).clip(CircleShape).background(theme.accentFace))
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(color = hairline)
-
-            // Sound Profile
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Switch Sound Profile", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = muted)
-                SoundProfile.entries.forEach { profile ->
-                    val active = settings.soundProfile == profile
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (active) Color(0xFFF4F2EE) else Color.Transparent)
-                            .border(1.dp, if (active) ink else hairline, RoundedCornerShape(10.dp))
-                            .clickable { viewModel.setSoundProfile(profile) }
-                            .padding(horizontal = 14.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(profile.displayName, fontSize = 14.sp, color = ink, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-                        if (active) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = crimson, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(color = hairline)
-
-            // Toggles & Sliders
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Keystroke Audio", fontSize = 14.sp, color = ink)
-                Switch(checked = settings.soundEnabled, onCheckedChange = viewModel::setSoundEnabled)
-            }
-
-            SliderRow(
-                label = "Switch Volume",
-                valueText = "${(settings.volume * 100).toInt()}%",
-                value = settings.volume,
-                range = 0f..1f,
-                accent = crimson,
-                onValueChange = viewModel::setVolume,
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Tactile Haptics", fontSize = 14.sp, color = ink)
-                Switch(checked = settings.hapticEnabled, onCheckedChange = viewModel::setHapticEnabled)
-            }
-
-            SliderRow(
-                label = "Haptic Strength",
-                valueText = "${(settings.hapticStrength * 100).toInt()}%",
-                value = settings.hapticStrength,
-                range = 0f..1f,
-                accent = crimson,
-                onValueChange = viewModel::setHapticStrength,
-            )
-
-            SliderRow(
-                label = "Key Height",
-                valueText = "${settings.keyHeightDp} dp",
-                value = settings.keyHeightDp.toFloat(),
-                range = 42f..64f,
-                accent = crimson,
-                onValueChange = { viewModel.setKeyHeightDp(it.toInt()) },
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Floating Key Popup", fontSize = 14.sp, color = ink)
-                Switch(checked = settings.showKeyPopup, onCheckedChange = viewModel::setShowKeyPopup)
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("Top Bar Auto-Predictions", fontSize = 14.sp, color = ink)
+            listOf("Setup & Test", "Settings", "Theme Studio").forEachIndexed { idx, label ->
+                val selected = activeTab == idx
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) ink else Color.Transparent)
+                        .clickable { activeTab = idx }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        "Show 3 offline Trie & bigram suggestions above the top row.",
+                        text = label,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) Color.White else muted,
+                    )
+                }
+            }
+        }
+
+        when (activeTab) {
+            0 -> {
+                // 1. 2-Step Setup Wizard
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .border(1.dp, hairline, RoundedCornerShape(16.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text("01. Setup Wizard", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink)
+
+                    SetupStepRow(
+                        stepLabel = "Step 1 · Enable in System Settings",
+                        detail = if (status.isEnabled) "TypeCraft is enabled." else "Allow TypeCraft in Android Language & Input settings.",
+                        done = status.isEnabled,
+                        buttonLabel = if (status.isEnabled) "Enabled" else "Open Settings",
+                        crimson = crimson,
+                        ink = ink,
+                        muted = muted,
+                        onClick = {
+                            val intent = Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        },
+                    )
+
+                    HorizontalDivider(color = hairline)
+
+                    SetupStepRow(
+                        stepLabel = "Step 2 · Switch active keyboard",
+                        detail = if (status.isSelected) "TypeCraft is your active input method." else "Pick TypeCraft Mechanical Keyboard from the selector.",
+                        done = status.isSelected,
+                        buttonLabel = if (status.isSelected) "Selected" else "Choose IME",
+                        crimson = crimson,
+                        ink = ink,
+                        muted = muted,
+                        onClick = {
+                            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                            imm.showInputMethodPicker()
+                            viewModel.refreshImeStatus()
+                        },
+                    )
+                }
+
+                // 2. Vintage Paper Live Typewriter Playground
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(paperBg)
+                        .border(1.dp, Color(0x26403A30), RoundedCornerShape(16.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("02. Live Typewriter Playground", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                    OutlinedTextField(
+                        value = testText,
+                        onValueChange = { testText = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(150.dp),
+                        textStyle = TextStyle(
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 17.sp,
+                            lineHeight = 25.sp,
+                            color = ink,
+                        ),
+                        placeholder = { Text("Begin typing to hear your switches...") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = crimson,
+                            unfocusedBorderColor = hairline,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                        ),
+                    )
+                    Text(
+                        text = "Tip: Try typing 12+8=, omw, or happy to trigger inline math, shortcuts, and emoji suggestions.",
                         fontSize = 11.sp,
                         color = muted,
                     )
                 }
-                Switch(checked = settings.showSuggestions, onCheckedChange = viewModel::setShowSuggestions)
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("Collapse Top Toolbar", fontSize = 14.sp, color = ink)
-                    Text(
-                        "Start minimized to a slim 10.dp drag-handle pill.",
-                        fontSize = 11.sp,
-                        color = muted,
-                    )
+            1 -> {
+                // Sound & Haptics Card
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .border(1.dp, hairline, RoundedCornerShape(16.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Acoustics & Feel", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink)
+
+                    SoundProfile.entries.forEach { profile ->
+                        val active = settings.soundProfile == profile
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) Color(0xFFF4F2EE) else Color.Transparent)
+                                .border(1.dp, if (active) ink else hairline, RoundedCornerShape(10.dp))
+                                .clickable { viewModel.setSoundProfile(profile) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(profile.displayName, fontSize = 13.sp, color = ink, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                            if (active) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = crimson, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = hairline)
+
+                    ToggleRow("Keystroke Audio", "Play mechanical switch sounds on press", settings.soundEnabled, ink, muted, viewModel::setSoundEnabled)
+                    SliderRow("Switch Volume", "${(settings.volume * 100).toInt()}%", settings.volume, 0f..1f, crimson, viewModel::setVolume)
+                    ToggleRow("Tactile Haptics", "Subtle vibration click on each keystroke", settings.hapticEnabled, ink, muted, viewModel::setHapticEnabled)
+                    SliderRow("Haptic Strength", "${(settings.hapticStrength * 100).toInt()}%", settings.hapticStrength, 0f..1f, crimson, viewModel::setHapticStrength)
+                    SliderRow("Key Height", "${settings.keyHeightDp} dp", settings.keyHeightDp.toFloat(), 42f..64f, crimson) { viewModel.setKeyHeightDp(it.toInt()) }
                 }
-                Switch(checked = settings.toolbarCollapsed, onCheckedChange = viewModel::setToolbarCollapsed)
+
+                // Smart & AI Features Toggles
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .border(1.dp, hairline, RoundedCornerShape(16.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("Smart, Voice & AI Features", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                    ToggleRow("Voice Mic Button", "Show Speak to Type button on top bar", settings.voiceButtonEnabled, ink, muted, viewModel::setVoiceButtonEnabled)
+                    ToggleRow("Word Suggestions", "3-chip live prediction strip above keyboard", settings.showSuggestions, ink, muted, viewModel::setShowSuggestions)
+                    ToggleRow("AI Text Prediction", "Context-aware next-word predictions", settings.aiPredictionsEnabled, ink, muted, viewModel::setAiPredictionsEnabled)
+                    ToggleRow("AI Writing Assist", "Tone rewrite, proofread, and smart replies", settings.aiWritingAssistEnabled, ink, muted, viewModel::setAiWritingAssistEnabled)
+                    ToggleRow("Smart Writing", "Multi-word phrase continuations", settings.smartWritingEnabled, ink, muted, viewModel::setSmartWritingEnabled)
+                    ToggleRow("Emoji Suggestions", "Suggest matching emojis for typed words", settings.emojiSuggestionsEnabled, ink, muted, viewModel::setEmojiSuggestionsEnabled)
+                    ToggleRow("Inline Math Calculator", "Evaluate expressions like 12+8= in suggestion bar", settings.inlineCalculatorEnabled, ink, muted, viewModel::setInlineCalculatorEnabled)
+                    ToggleRow("Text Shortcuts", "Expand triggers like omw, brb, ty", settings.textShortcutsEnabled, ink, muted, viewModel::setTextShortcutsEnabled)
+                    ToggleRow("Spell Check", "Highlight misspelled words while typing", settings.spellCheckEnabled, ink, muted, viewModel::setSpellCheckEnabled)
+                    ToggleRow("Auto-Correction", "Automatically fix common typos on space", settings.autoCorrect, ink, muted, viewModel::setAutoCorrect)
+                }
+
+                // Ergonomics & Layout Toggles
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .border(1.dp, hairline, RoundedCornerShape(16.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("Keys, Toolbar & Ergonomics", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                    ToggleRow("Dedicated Emoji Button", "Gboard-style emoji key beside Spacebar", settings.emojiButtonEnabled, ink, muted, viewModel::setEmojiButtonEnabled)
+                    ToggleRow("Number Row", "Always show 1–0 row above letters", settings.showNumberRow, ink, muted, viewModel::setShowNumberRow)
+                    ToggleRow("Auto-Capitalize", "Capitalize start of sentences", settings.autoCapitalize, ink, muted, viewModel::setAutoCapitalize)
+                    ToggleRow("Double-Space Period", "Tap space twice to insert period + space", settings.doubleSpacePeriod, ink, muted, viewModel::setDoubleSpacePeriod)
+                    ToggleRow("Auto-Space Punctuation", "Add space automatically after comma & period", settings.autoSpaceAfterPunctuation, ink, muted, viewModel::setAutoSpaceAfterPunctuation)
+                    ToggleRow("Spacebar Cursor Scrub", "Drag across Spacebar to move cursor", settings.cursorScrubEnabled, ink, muted, viewModel::setCursorScrubEnabled)
+                    ToggleRow("Floating Key Popup", "Show enlarged letter bubble on press", settings.showKeyPopup, ink, muted, viewModel::setShowKeyPopup)
+                    ToggleRow("Alternate Key Hints", "Show subtle secondary character hints", settings.showAltHints, ink, muted, viewModel::setShowAltHints)
+                    ToggleRow("Fast Typing Mode", "Reduce key animations for lowest latency", settings.reduceMotionEnabled, ink, muted, viewModel::setReduceMotionEnabled)
+                    ToggleRow("Collapse Top Toolbar", "Start minimized to a slim 10.dp pill", settings.toolbarCollapsed, ink, muted, viewModel::setToolbarCollapsed)
+                    ToggleRow("Incognito Mode", "Pause clipboard history and prediction learning", settings.incognitoMode, ink, muted, viewModel::setIncognitoMode)
+                }
+            }
+
+            else -> {
+                // Separate Theme Studio Tab (all 54 skins with search & category filters)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .border(1.dp, hairline, RoundedCornerShape(16.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Theme Studio · ${KeyboardThemes.all.size} Skins",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ink,
+                    )
+
+                    OutlinedTextField(
+                        value = themeQuery,
+                        onValueChange = { themeQuery = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Search skins or categories...") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = crimson,
+                            unfocusedBorderColor = hairline,
+                        ),
+                    )
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(categories) { cat ->
+                            val active = selectedCategory == cat
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) crimson else Color(0xFFF4F2EE))
+                                    .clickable { selectedCategory = cat }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                            ) {
+                                Text(
+                                    text = cat,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (active) Color.White else ink,
+                                )
+                            }
+                        }
+                    }
+
+                    filteredThemes.forEach { theme ->
+                        val active = settings.skinId == theme.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) Color(0xFFF4F2EE) else Color.Transparent)
+                                .border(
+                                    width = if (active) 1.5.dp else 1.dp,
+                                    color = if (active) crimson else hairline,
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                .clickable { viewModel.setSkinId(theme.id) }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(theme.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = ink)
+                                Text("${theme.category} · ${theme.eraLabel}", fontSize = 11.sp, color = muted)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(16.dp).clip(CircleShape).background(theme.deckBg).border(1.dp, hairline, CircleShape))
+                                Box(Modifier.size(16.dp).clip(CircleShape).background(theme.keyFace).border(1.dp, hairline, CircleShape))
+                                Box(Modifier.size(16.dp).clip(CircleShape).background(theme.accentFace))
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    ink: Color,
+    muted: Color,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink)
+            Text(subtitle, fontSize = 11.sp, color = muted)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

@@ -20,15 +20,22 @@ import {
   soundEngine,
 } from './engine/mechanicalAudio';
 import {
+  DEFAULT_TEXT_SHORTCUTS,
   DictationTone,
   SecondaryLanguage,
   SpellCheckIssue,
+  TextShortcut,
   WritingAssistAction,
   applyWritingAssist,
   checkSpelling,
-  cleanDictatedTranscript,
   getActiveWordToken,
 } from './engine/textIntelligence';
+import {
+  AiAssistMode,
+  fetchAiAssist,
+  fetchAiSmartReplies,
+  fetchAiTranslation,
+} from './engine/aiClient';
 import { ClipboardItem, KeyboardSettingsState } from './components/KeyboardPanels';
 import { TypeCraftKeyboard } from './components/TypeCraftKeyboard';
 import { ThemeStudio } from './components/ThemeStudio';
@@ -38,11 +45,13 @@ import { ALL_ANDROID_FILES } from './androidProject';
 import { buildZipBlob } from './utils/zipBuilder';
 
 const INITIAL_SAMPLE =
-  'TypeCraft blends Gboard editing, SwiftKey pinned clipboard, and Samsung Keys Cafe.\n\nTry "teh" + Space for autocorrect, hold Spacebar for your assigned action, or tap the gear for Settings Mode.';
+  'TypeCraft blends Gboard emoji, SwiftKey smart writing, and Samsung Keys Cafe.\n\nTry "teh" + Space, type "12+8=" for inline math, type "omw" for a shortcut, or tap the mic to speak.';
 
 const CUSTOM_THEMES_STORAGE_KEY = 'typecraft_custom_themes_v1';
 const PERSONAL_DICT_STORAGE_KEY = 'typecraft_personal_dict_v1';
-const SETTINGS_STORAGE_KEY = 'typecraft_settings_v2';
+const SETTINGS_STORAGE_KEY = 'typecraft_settings_v3';
+const RECENT_EMOJIS_STORAGE_KEY = 'typecraft_recent_emojis_v1';
+const SHORTCUTS_STORAGE_KEY = 'typecraft_shortcuts_v1';
 
 const BILINGUAL_OPTIONS: Array<{ id: SecondaryLanguage; label: string }> = [
   { id: 'none', label: 'Off' },
@@ -61,6 +70,14 @@ const TONE_OPTIONS: Array<{ id: DictationTone; label: string }> = [
 
 const DEFAULT_SETTINGS: KeyboardSettingsState = {
   emojiButtonEnabled: true,
+  voiceButtonEnabled: true,
+  aiPredictionsEnabled: true,
+  aiWritingAssistEnabled: true,
+  emojiSuggestionsEnabled: true,
+  smartWritingEnabled: true,
+  inlineCalculatorEnabled: true,
+  textShortcutsEnabled: true,
+  reduceMotionEnabled: false,
   settingsLongPressKey: 'comma',
   spaceLongPressAction: 'voice',
   spellCheckEnabled: true,
@@ -111,6 +128,31 @@ export default function App() {
   });
   const [newDictWord, setNewDictWord] = useState('');
 
+  const [recentEmojis, setRecentEmojis] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(RECENT_EMOJIS_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : ['😂', '❤️', '🔥', '👍', '✨', '🙏'];
+    } catch {
+      return ['😂', '❤️', '🔥', '👍', '✨', '🙏'];
+    }
+  });
+
+  const [textShortcuts, setTextShortcuts] = useState<TextShortcut[]>(() => {
+    try {
+      const raw = localStorage.getItem(SHORTCUTS_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as TextShortcut[]) : DEFAULT_TEXT_SHORTCUTS;
+    } catch {
+      return DEFAULT_TEXT_SHORTCUTS;
+    }
+  });
+  const [newShortcutTrigger, setNewShortcutTrigger] = useState('');
+  const [newShortcutExpansion, setNewShortcutExpansion] = useState('');
+
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [smartReplies, setSmartReplies] = useState<string[]>([]);
+  const [debouncedSpellText, setDebouncedSpellText] = useState(INITIAL_SAMPLE);
+
   const [settings, setSettings] = useState<KeyboardSettingsState>(() => {
     try {
       const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
@@ -143,6 +185,22 @@ export default function App() {
       // ignore quota errors
     }
   }, [settings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(RECENT_EMOJIS_STORAGE_KEY, JSON.stringify(recentEmojis));
+    } catch {
+      // ignore quota errors
+    }
+  }, [recentEmojis]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHORTCUTS_STORAGE_KEY, JSON.stringify(textShortcuts));
+    } catch {
+      // ignore quota errors
+    }
+  }, [textShortcuts]);
 
   const updateSetting = useCallback(
     <K extends keyof KeyboardSettingsState>(key: K, val: KeyboardSettingsState[K]) => {
@@ -305,10 +363,16 @@ export default function App() {
   );
 
   const handleReplaceActiveWord = useCallback(
-    (replacement: string, appendSpace = true) => {
+    (replacement: string, appendSpace = true, replaceLenOverride?: number) => {
       applyEditorMutation((prev) => {
-        const token = getActiveWordToken(prev.text, prev.start);
         const suffix = appendSpace ? ' ' : '';
+        if (replaceLenOverride !== undefined && replaceLenOverride > 0) {
+          const start = Math.max(0, prev.start - replaceLenOverride);
+          const nextText = prev.text.slice(0, start) + replacement + suffix + prev.text.slice(prev.end);
+          const nextPos = start + replacement.length + suffix.length;
+          return { text: nextText, start: nextPos, end: nextPos };
+        }
+        const token = getActiveWordToken(prev.text, prev.start);
         const nextText =
           prev.text.slice(0, token.start) + replacement + suffix + prev.text.slice(token.end);
         const nextPos = token.start + replacement.length + suffix.length;
@@ -318,6 +382,10 @@ export default function App() {
     },
     [applyEditorMutation, recordKeystrokes],
   );
+
+  const handleRecordRecentEmoji = useCallback((emoji: string) => {
+    setRecentEmojis((prev) => [emoji, ...prev.filter((e) => e !== emoji)].slice(0, 24));
+  }, []);
 
   const handleBackspace = useCallback(() => {
     applyEditorMutation((prev) => {
@@ -527,11 +595,18 @@ export default function App() {
     setTypoCounts((prev) => ({ ...prev, [ch]: (prev[ch] ?? 0) + 1 }));
   }, []);
 
+  // Debounce spell check so typing stays instantaneous
+  useEffect(() => {
+    if (!settings.spellCheckEnabled || settings.incognitoMode) return;
+    const t = window.setTimeout(() => setDebouncedSpellText(editor.text), 220);
+    return () => window.clearTimeout(t);
+  }, [editor.text, settings.spellCheckEnabled, settings.incognitoMode]);
+
   // Live Spell Check Scanner
   const spellIssues: SpellCheckIssue[] = useMemo(() => {
     if (!settings.spellCheckEnabled || settings.incognitoMode) return [];
-    return checkSpelling(editor.text, personalDictionary, secondaryLang);
-  }, [settings.spellCheckEnabled, settings.incognitoMode, editor.text, personalDictionary, secondaryLang]);
+    return checkSpelling(debouncedSpellText, personalDictionary, secondaryLang);
+  }, [settings.spellCheckEnabled, settings.incognitoMode, debouncedSpellText, personalDictionary, secondaryLang]);
 
   const handleFixSpelling = useCallback(
     (issue: SpellCheckIssue) => {
@@ -564,6 +639,96 @@ export default function App() {
     },
     [applyEditorMutation, showToast],
   );
+
+  const handleApplyAiAssist = useCallback(
+    async (mode: AiAssistMode) => {
+      const hasSelection = editor.end > editor.start;
+      const target = (hasSelection ? editor.text.slice(editor.start, editor.end) : editor.text).trim();
+      if (!target) {
+        showToast('Type or select text first');
+        return;
+      }
+      setAiLoading(true);
+      setAiError(null);
+      try {
+        const result = await fetchAiAssist(target, mode);
+        applyEditorMutation((prev) => {
+          const sel = prev.end > prev.start;
+          if (sel) {
+            const nextText = prev.text.slice(0, prev.start) + result + prev.text.slice(prev.end);
+            return { text: nextText, start: prev.start, end: prev.start + result.length };
+          }
+          return { text: result, start: result.length, end: result.length };
+        });
+        showToast(`AI Assist applied (${mode.replace('_', ' ')})`);
+      } catch (err) {
+        setAiError(err instanceof Error ? err.message : 'AI request failed');
+      } finally {
+        setAiLoading(false);
+      }
+    },
+    [editor, applyEditorMutation, showToast],
+  );
+
+  const handleGenerateSmartReplies = useCallback(async () => {
+    const target = editor.text.trim();
+    if (!target) {
+      showToast('Enter a message first to generate smart replies');
+      return;
+    }
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const replies = await fetchAiSmartReplies(target);
+      setSmartReplies(replies);
+      if (replies.length === 0) setAiError('No replies returned. Try again.');
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Smart replies failed');
+    } finally {
+      setAiLoading(false);
+    }
+  }, [editor.text, showToast]);
+
+  const handleTranslateAi = useCallback(
+    async (lang: string) => {
+      const hasSelection = editor.end > editor.start;
+      const target = (hasSelection ? editor.text.slice(editor.start, editor.end) : editor.text).trim();
+      if (!target) {
+        showToast('Type text first to translate');
+        return;
+      }
+      setAiLoading(true);
+      setAiError(null);
+      try {
+        const result = await fetchAiTranslation(target, lang);
+        applyEditorMutation((prev) => {
+          const sel = prev.end > prev.start;
+          if (sel) {
+            const nextText = prev.text.slice(0, prev.start) + result + prev.text.slice(prev.end);
+            return { text: nextText, start: prev.start, end: prev.start + result.length };
+          }
+          return { text: result, start: result.length, end: result.length };
+        });
+        showToast(`Translated to ${lang}`);
+      } catch (err) {
+        setAiError(err instanceof Error ? err.message : 'Translation failed');
+      } finally {
+        setAiLoading(false);
+      }
+    },
+    [editor, applyEditorMutation, showToast],
+  );
+
+  const handleAddShortcut = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trig = newShortcutTrigger.trim().toLowerCase().replace(/\s+/g, '');
+    const exp = newShortcutExpansion.trim();
+    if (!trig || !exp) return;
+    setTextShortcuts((prev) => [{ trigger: trig, expansion: exp }, ...prev.filter((s) => s.trigger !== trig)]);
+    setNewShortcutTrigger('');
+    setNewShortcutExpansion('');
+    showToast(`Added shortcut "${trig}"`);
+  };
 
   const shouldAutoCap = useMemo(() => {
     const before = editor.text.slice(0, editor.start);
@@ -651,14 +816,8 @@ export default function App() {
   );
 
   const handleQuickDictateBubble = () => {
-    const sample = cleanDictatedTranscript(
-      'um hey just wanted to say that floating dictation bubble works across apps',
-      dictationTone,
-    );
-    handleCommitText(
-      (editor.start > 0 && !/[\s\n]/.test(editor.text[editor.start - 1]) ? ' ' : '') + sample + ' ',
-    );
-    showToast(`Floating Bubble (${dictationTone}) inserted cleaned text`);
+    document.getElementById('playground')?.scrollIntoView({ behavior: 'smooth' });
+    showToast('Tap the mic button on the keyboard toolbar to speak to type');
   };
 
   return (
@@ -678,7 +837,10 @@ export default function App() {
             <a href="#playground" className="transition-colors hover:text-[#171717] whitespace-nowrap shrink-0">
               Playground
             </a>
-            <a href="#customize" className="transition-colors hover:text-[#171717] whitespace-nowrap shrink-0">
+            <a href="#settings" className="transition-colors hover:text-[#171717] whitespace-nowrap shrink-0">
+              Settings
+            </a>
+            <a href="#theme-studio" className="transition-colors hover:text-[#171717] whitespace-nowrap shrink-0">
               Theme Studio
             </a>
             <a href="#setup" className="transition-colors hover:text-[#171717] whitespace-nowrap shrink-0">
@@ -866,6 +1028,15 @@ export default function App() {
                   onDeleteClip={handleDeleteClip}
                   onClearUnpinnedClips={handleClearUnpinnedClips}
                   onApplyWritingAssist={handleApplyWritingAssist}
+                  onApplyAiAssist={handleApplyAiAssist}
+                  onGenerateSmartReplies={handleGenerateSmartReplies}
+                  onTranslateAi={handleTranslateAi}
+                  aiLoading={aiLoading}
+                  aiError={aiError}
+                  smartReplies={smartReplies}
+                  recentEmojis={recentEmojis}
+                  onRecordRecentEmoji={handleRecordRecentEmoji}
+                  textShortcuts={textShortcuts}
                   onCommitText={handleCommitText}
                   onReplaceActiveWord={handleReplaceActiveWord}
                   onBackspace={handleBackspace}
@@ -882,7 +1053,7 @@ export default function App() {
                   onEnterAction={handleEnterAction}
                   onNotify={showToast}
                   onOpenStudio={() => {
-                    document.getElementById('customize')?.scrollIntoView({ behavior: 'smooth' });
+                    document.getElementById('theme-studio')?.scrollIntoView({ behavior: 'smooth' });
                   }}
                   onTypoBackspaced={handleTypoBackspaced}
                   shouldAutoCap={shouldAutoCap}
@@ -913,43 +1084,27 @@ export default function App() {
           </div>
         </section>
 
-        {/* Theme Studio & Hybrid Settings Controls */}
-        <section id="customize" className="border-t border-[#171717]/10 py-14 sm:py-18">
+        {/* Main App Settings — Every Feature Toggleable */}
+        <section id="settings" className="border-t border-[#171717]/10 py-14 sm:py-18">
           <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl">
-              <p className="text-xs font-medium tracking-wide text-[#57534E]">
-                Keys Cafe, Gboard, SwiftKey &amp; QuillFlow · DataStore Preferences
-              </p>
-              <h2
-                className="mt-2 text-3xl font-semibold tracking-tight text-[#171717] sm:text-4xl"
-                style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="max-w-2xl">
+                <p className="text-xs font-medium tracking-wide text-[#57534E]">
+                  Main App Settings · DataStore Preferences
+                </p>
+                <h2
+                  className="mt-2 text-3xl font-semibold tracking-tight text-[#171717] sm:text-4xl"
+                  style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
+                >
+                  Keyboard Controls &amp; Feature Toggles
+                </h2>
+              </div>
+              <a
+                href="#theme-studio"
+                className="inline-flex h-10 items-center justify-center rounded-lg border border-[#171717]/15 bg-white px-4 text-xs font-semibold text-[#171717] transition-colors hover:bg-[#FAF8F5]"
               >
-                54+ Skins, Settings Mode &amp; Hybrid Controls
-              </h2>
-            </div>
-
-            <div className="mt-8">
-              <ThemeStudio
-                allSkins={allSkins}
-                activeTheme={activeTheme}
-                onSelectTheme={(id) => {
-                  setThemeId(id);
-                  const picked = allSkins.find((s) => s.id === id);
-                  if (picked?.trailColor) setSwipeTrailColor(picked.trailColor);
-                  soundEngine.play(soundProfile, 'letter', volume, settings.soundEnabled);
-                }}
-                onSaveCustomTheme={handleSaveCustomTheme}
-                onDeleteCustomTheme={handleDeleteCustomTheme}
-                effectOverride={effectOverride}
-                onEffectOverrideChange={setEffectOverride}
-                motionOverride={motionOverride}
-                onMotionOverrideChange={setMotionOverride}
-                swipeTrailWidth={swipeTrailWidth}
-                onSwipeTrailWidthChange={setSwipeTrailWidth}
-                swipeTrailColor={swipeTrailColor}
-                onSwipeTrailColorChange={setSwipeTrailColor}
-                onNotify={showToast}
-              />
+                Open Theme Studio →
+              </a>
             </div>
 
             {/* 3-Column Hybrid Studio Grid */}
@@ -1019,15 +1174,23 @@ export default function App() {
                   <ToggleRow label="Tactile Haptics" checked={settings.hapticEnabled} onToggle={() => updateSetting('hapticEnabled', !settings.hapticEnabled)} />
                   <ToggleRow label="Floating Key Popup" checked={settings.showKeyPopup} onToggle={() => updateSetting('showKeyPopup', !settings.showKeyPopup)} />
                   <ToggleRow label="Alternate Character Hints" checked={settings.showAltHints} onToggle={() => updateSetting('showAltHints', !settings.showAltHints)} />
+                  <ToggleRow label="Fast Typing / Reduce Motion" checked={settings.reduceMotionEnabled} onToggle={() => updateSetting('reduceMotionEnabled', !settings.reduceMotionEnabled)} />
                 </div>
               </div>
 
-              {/* Settings Mode Toggles, Layouts & Display Modes */}
+              {/* All Feature Toggles, Layouts & Display Modes */}
               <div className="flex flex-col gap-4 rounded-2xl border border-[#171717]/10 bg-white p-5">
-                <h3 className="text-sm font-semibold text-[#171717]">02. Settings Mode &amp; Layouts</h3>
+                <h3 className="text-sm font-semibold text-[#171717]">02. Smart Features, AI &amp; Layouts</h3>
 
                 <div className="space-y-2.5">
-                  <ToggleRow label="Emoji Button in Toolbar" checked={settings.emojiButtonEnabled} onToggle={() => updateSetting('emojiButtonEnabled', !settings.emojiButtonEnabled)} />
+                  <ToggleRow label="Gboard Full Emoji Button" checked={settings.emojiButtonEnabled} onToggle={() => updateSetting('emojiButtonEnabled', !settings.emojiButtonEnabled)} />
+                  <ToggleRow label="Speak-to-Type Mic Button" checked={settings.voiceButtonEnabled} onToggle={() => updateSetting('voiceButtonEnabled', !settings.voiceButtonEnabled)} />
+                  <ToggleRow label="AI Text Predictions" checked={settings.aiPredictionsEnabled} onToggle={() => updateSetting('aiPredictionsEnabled', !settings.aiPredictionsEnabled)} />
+                  <ToggleRow label="AI Writing Assist &amp; Translate" checked={settings.aiWritingAssistEnabled} onToggle={() => updateSetting('aiWritingAssistEnabled', !settings.aiWritingAssistEnabled)} />
+                  <ToggleRow label="Smart Replies (SwiftKey Style)" checked={settings.smartWritingEnabled} onToggle={() => updateSetting('smartWritingEnabled', !settings.smartWritingEnabled)} />
+                  <ToggleRow label="Emoji Keyword Suggestions" checked={settings.emojiSuggestionsEnabled} onToggle={() => updateSetting('emojiSuggestionsEnabled', !settings.emojiSuggestionsEnabled)} />
+                  <ToggleRow label="Inline Math Calculator (12+8=)" checked={settings.inlineCalculatorEnabled} onToggle={() => updateSetting('inlineCalculatorEnabled', !settings.inlineCalculatorEnabled)} />
+                  <ToggleRow label="Expandable Text Shortcuts" checked={settings.textShortcutsEnabled} onToggle={() => updateSetting('textShortcutsEnabled', !settings.textShortcutsEnabled)} />
                   <ToggleRow label="Live Spell Check" checked={settings.spellCheckEnabled} onToggle={() => updateSetting('spellCheckEnabled', !settings.spellCheckEnabled)} />
                   <ToggleRow label="Word Suggestions (Top Bar)" checked={settings.showSuggestions} onToggle={() => updateSetting('showSuggestions', !settings.showSuggestions)} />
                   <ToggleRow label="Collapse Top Toolbar (10dp Pill)" checked={settings.toolbarCollapsed} onToggle={() => updateSetting('toolbarCollapsed', !settings.toolbarCollapsed)} />
@@ -1214,7 +1377,95 @@ export default function App() {
                     ))}
                   </div>
                 </div>
+                <div className="border-t border-[#171717]/8 pt-3">
+                  <div className="mb-1.5 text-xs font-medium text-[#44403C]">Text Shortcuts (e.g. omw → On my way!)</div>
+                  <form onSubmit={handleAddShortcut} className="flex flex-col gap-1.5">
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={newShortcutTrigger}
+                        onChange={(e) => setNewShortcutTrigger(e.target.value)}
+                        placeholder="Trigger (e.g. addr)"
+                        className="h-8 w-28 rounded-md border border-[#171717]/15 bg-[#F4F2EE] px-2 text-xs focus:border-[#B92B27] focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={newShortcutExpansion}
+                        onChange={(e) => setNewShortcutExpansion(e.target.value)}
+                        placeholder="Expanded phrase..."
+                        className="h-8 flex-1 rounded-md border border-[#171717]/15 bg-[#F4F2EE] px-2 text-xs focus:border-[#B92B27] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Add shortcut"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#171717] text-white cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </form>
+                  <div className="mt-2 max-h-24 space-y-1 overflow-y-auto text-[11px]">
+                    {textShortcuts.map((sc) => (
+                      <div key={sc.trigger} className="flex items-center justify-between gap-2 rounded bg-[#F4F2EE] px-2 py-1">
+                        <span className="truncate">
+                          <span className="font-mono font-semibold text-[#171717]">{sc.trigger}</span>
+                          <span className="mx-1 text-[#78716C]">→</span>
+                          <span className="text-[#44403C]">{sc.expansion}</span>
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Remove shortcut ${sc.trigger}`}
+                          onClick={() => setTextShortcuts((prev) => prev.filter((item) => item.trigger !== sc.trigger))}
+                          className="shrink-0 text-[#78716C] hover:text-[#B92B27] cursor-pointer"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Dedicated Separate Theme Studio Section */}
+        <section id="theme-studio" className="border-t border-[#171717]/10 bg-[#ECE8E0]/60 py-14 sm:py-18">
+          <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
+            <div className="max-w-2xl">
+              <p className="text-xs font-medium tracking-wide text-[#57534E]">
+                Dedicated Theme Studio · {allSkins.length} Skins &amp; Auto-Generator
+              </p>
+              <h2
+                className="mt-2 text-3xl font-semibold tracking-tight text-[#171717] sm:text-4xl"
+                style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
+              >
+                Keys Cafe Skin Studio
+              </h2>
+            </div>
+
+            <div className="mt-8">
+              <ThemeStudio
+                allSkins={allSkins}
+                activeTheme={activeTheme}
+                onSelectTheme={(id) => {
+                  setThemeId(id);
+                  const picked = allSkins.find((s) => s.id === id);
+                  if (picked?.trailColor) setSwipeTrailColor(picked.trailColor);
+                  soundEngine.play(soundProfile, 'letter', volume, settings.soundEnabled);
+                }}
+                onSaveCustomTheme={handleSaveCustomTheme}
+                onDeleteCustomTheme={handleDeleteCustomTheme}
+                effectOverride={effectOverride}
+                onEffectOverrideChange={setEffectOverride}
+                motionOverride={motionOverride}
+                onMotionOverrideChange={setMotionOverride}
+                swipeTrailWidth={swipeTrailWidth}
+                onSwipeTrailWidthChange={setSwipeTrailWidth}
+                swipeTrailColor={swipeTrailColor}
+                onSwipeTrailColorChange={setSwipeTrailColor}
+                onNotify={showToast}
+              />
             </div>
           </div>
         </section>

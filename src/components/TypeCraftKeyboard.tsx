@@ -53,11 +53,14 @@ import {
   SecondaryLanguage,
   SpellCheckIssue,
   SuggestionItem,
+  TextShortcut,
   WritingAssistAction,
   cleanDictatedTranscript,
   decodeSwipePath,
+  detectClipboardChipKind,
   getWordSuggestions,
 } from '../engine/textIntelligence';
+import { AiAssistMode, fetchAiCleanupDictation, fetchAiPredictions } from '../engine/aiClient';
 import {
   ClipboardItem,
   EmojiKaomojiPanel,
@@ -101,8 +104,17 @@ export interface TypeCraftKeyboardProps {
   onDeleteClip: (id: string) => void;
   onClearUnpinnedClips: () => void;
   onApplyWritingAssist: (action: WritingAssistAction) => void;
+  onApplyAiAssist: (mode: AiAssistMode) => void;
+  onGenerateSmartReplies: () => void;
+  onTranslateAi: (lang: string) => void;
+  aiLoading: boolean;
+  aiError: string | null;
+  smartReplies: string[];
+  recentEmojis: string[];
+  onRecordRecentEmoji: (emoji: string) => void;
+  textShortcuts: TextShortcut[];
   onCommitText: (text: string) => void;
-  onReplaceActiveWord: (word: string, appendSpace?: boolean) => void;
+  onReplaceActiveWord: (word: string, appendSpace?: boolean, replaceLenOverride?: number) => void;
   onBackspace: () => void;
   onMoveCursor: (delta: number) => void;
   onJumpEdge: (edge: 'start' | 'end' | 'up' | 'down') => void;
@@ -167,6 +179,15 @@ export function TypeCraftKeyboard({
   clipboardItems,
   onClearUnpinnedClips,
   onApplyWritingAssist,
+  onApplyAiAssist,
+  onGenerateSmartReplies,
+  onTranslateAi,
+  aiLoading,
+  aiError,
+  smartReplies,
+  recentEmojis,
+  onRecordRecentEmoji,
+  textShortcuts,
   onCommitText,
   onReplaceActiveWord,
   onBackspace,
@@ -194,6 +215,8 @@ export function TypeCraftKeyboard({
   const [isScrubbingSpace, setIsScrubbingSpace] = useState(false);
   const [spacePressed, setSpacePressed] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [interimTranscript, setInterimTranscript] = useState('');
+  const [aiPredictions, setAiPredictions] = useState<string[]>([]);
   const [trailPoints, setTrailPoints] = useState<TrailPoint[]>([]);
 
   const lastShiftTapRef = useRef<number>(0);
@@ -210,11 +233,21 @@ export function TypeCraftKeyboard({
   const matrixRef = useRef<HTMLDivElement | null>(null);
   const swipeActiveRef = useRef(false);
   const swipeLettersRef = useRef<string[]>([]);
+  const pendingPointRef = useRef<TrailPoint | null>(null);
+  const swipeRafRef = useRef<number | null>(null);
   const onBackspaceRef = useRef(onBackspace);
   onBackspaceRef.current = onBackspace;
 
   const {
     emojiButtonEnabled,
+    voiceButtonEnabled,
+    aiPredictionsEnabled,
+    aiWritingAssistEnabled,
+    emojiSuggestionsEnabled,
+    smartWritingEnabled,
+    inlineCalculatorEnabled,
+    textShortcutsEnabled,
+    reduceMotionEnabled,
     settingsLongPressKey,
     spaceLongPressAction,
     spellCheckEnabled,
@@ -262,10 +295,65 @@ export function TypeCraftKeyboard({
     [soundProfile, effectiveVolume, soundEnabled, hapticEnabled, hapticStrength, whisperMode],
   );
 
+  // Debounced AI next-word / short-phrase continuation (SwiftKey-style)
+  useEffect(() => {
+    if (!aiPredictionsEnabled || !showSuggestions || incognitoMode || mode === 'numpad') {
+      setAiPredictions([]);
+      return;
+    }
+    const before = currentText.slice(0, cursorPos).trim();
+    if (before.length < 4) {
+      setAiPredictions([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      const langLabel = secondaryLang === 'none' ? 'English' : `English + ${secondaryLang.toUpperCase()}`;
+      fetchAiPredictions(before.slice(-220), langLabel, controller.signal)
+        .then((preds) => setAiPredictions(preds))
+        .catch(() => {
+          // Keep offline Trie predictions working smoothly if server AI is unavailable
+          setAiPredictions([]);
+        });
+    }, 520);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [aiPredictionsEnabled, showSuggestions, incognitoMode, mode, currentText, cursorPos, secondaryLang]);
+
   const suggestions: SuggestionItem[] = useMemo(() => {
     if (!showSuggestions || incognitoMode) return [];
-    return getWordSuggestions(currentText, cursorPos, personalDictionary, secondaryLang);
-  }, [showSuggestions, incognitoMode, currentText, cursorPos, personalDictionary, secondaryLang]);
+    const offline = getWordSuggestions(currentText, cursorPos, personalDictionary, secondaryLang, {
+      shortcuts: textShortcutsEnabled ? textShortcuts : [],
+      emojiSuggestions: emojiSuggestionsEnabled,
+      inlineCalculator: inlineCalculatorEnabled,
+    });
+    if (offline.some((s) => s.source === 'math' || s.source === 'shortcut')) {
+      return offline;
+    }
+    if (aiPredictionsEnabled && aiPredictions.length > 0 && /[\s.!?,]$/.test(currentText.slice(0, cursorPos))) {
+      return aiPredictions.slice(0, 3).map((word) => ({ word, source: 'ai' as const }));
+    }
+    if (aiPredictionsEnabled && aiPredictions.length > 0 && offline.length > 0) {
+      return [offline[0], { word: aiPredictions[0], source: 'ai' as const }, offline[1] ?? offline[0]].slice(0, 3);
+    }
+    return offline;
+  }, [
+    showSuggestions,
+    incognitoMode,
+    currentText,
+    cursorPos,
+    personalDictionary,
+    secondaryLang,
+    textShortcutsEnabled,
+    textShortcuts,
+    emojiSuggestionsEnabled,
+    inlineCalculatorEnabled,
+    aiPredictionsEnabled,
+    aiPredictions,
+  ]);
 
   // Order 3-slot suggestions so center slot (index 1) is the primary / auto-commit candidate
   const orderedSuggestions: SuggestionItem[] = useMemo(() => {
@@ -386,11 +474,12 @@ export function TypeCraftKeyboard({
     playFeedback('backspace');
   };
 
-  // Real Web Speech API Dictation with QuillFlow Smart Cleanup + Tone Formatting
+  // Real Web Speech API Dictation with interim preview + optional Gemini AI Cleanup
   const toggleVoiceDictation = useCallback(() => {
     if (isListening && recognitionRef.current) {
       recognitionRef.current.stop();
       setIsListening(false);
+      setInterimTranscript('');
       return;
     }
 
@@ -401,11 +490,7 @@ export function TypeCraftKeyboard({
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
 
     if (!SpeechRec) {
-      const demoRaw = 'um hello uh just wanted to say that typecraft dictation is really working great';
-      const cleaned = cleanDictatedTranscript(demoRaw, dictationTone);
-      const prefix = cursorPos > 0 && !/[\s\n]/.test(currentText[cursorPos - 1]) ? ' ' : '';
-      onCommitText(prefix + cleaned + ' ');
-      onNotify(`Mic unavailable here — ran Smart Cleanup (${dictationTone})`);
+      onNotify('Speak-to-type needs a browser with SpeechRecognition (e.g. Chrome/Edge)');
       return;
     }
 
@@ -421,33 +506,72 @@ export function TypeCraftKeyboard({
               : secondaryLang === 'pt'
                 ? 'pt-BR'
                 : 'en-US';
-      rec.interimResults = false;
+      rec.interimResults = true;
       rec.continuous = false;
       rec.onresult = (ev) => {
-        const raw = ev.results?.[0]?.[0]?.transcript ?? '';
-        if (raw) {
-          const cleaned = cleanDictatedTranscript(raw, dictationTone);
+        const results = ev.results;
+        let finalText = '';
+        let interim = '';
+        for (let i = 0; i < results.length; i += 1) {
+          const item = results[i] as unknown as { isFinal?: boolean; 0?: { transcript: string } };
+          const text = item?.[0]?.transcript ?? '';
+          if (item?.isFinal) finalText += text;
+          else interim += text;
+        }
+        setInterimTranscript(interim);
+
+        if (finalText.trim()) {
+          setInterimTranscript('');
+          const raw = finalText.trim();
           const prefix = cursorPos > 0 && !/[\s\n]/.test(currentText[cursorPos - 1]) ? ' ' : '';
-          onCommitText(prefix + cleaned + ' ');
-          onNotify(`Dictated (${dictationTone} · fillers removed)`);
+          if (aiWritingAssistEnabled) {
+            fetchAiCleanupDictation(raw, dictationTone)
+              .then((cleaned) => {
+                onCommitText(prefix + cleaned + ' ');
+                onNotify(`AI cleaned dictation (${dictationTone})`);
+              })
+              .catch(() => {
+                const cleaned = cleanDictatedTranscript(raw, dictationTone);
+                onCommitText(prefix + cleaned + ' ');
+                onNotify(`Dictated (${dictationTone} · offline cleanup)`);
+              });
+          } else {
+            const cleaned = cleanDictatedTranscript(raw, dictationTone);
+            onCommitText(prefix + cleaned + ' ');
+            onNotify(`Dictated (${dictationTone})`);
+          }
         }
       };
       rec.onerror = (ev) => {
         setIsListening(false);
+        setInterimTranscript('');
         onNotify(`Dictation error: ${ev.error ?? 'mic unavailable'}`);
       };
       rec.onend = () => {
         setIsListening(false);
+        setInterimTranscript('');
       };
       recognitionRef.current = rec;
       setIsListening(true);
+      setInterimTranscript('');
       rec.start();
-      onNotify(whisperMode ? 'Whisper dictation listening...' : 'Listening for voice dictation...');
+      onNotify(whisperMode ? 'Whisper dictation listening...' : 'Listening — speak to type...');
     } catch {
       setIsListening(false);
+      setInterimTranscript('');
       onNotify('Unable to start microphone in this browser');
     }
-  }, [isListening, dictationTone, secondaryLang, cursorPos, currentText, onCommitText, onNotify, whisperMode]);
+  }, [
+    isListening,
+    dictationTone,
+    secondaryLang,
+    cursorPos,
+    currentText,
+    onCommitText,
+    onNotify,
+    whisperMode,
+    aiWritingAssistEnabled,
+  ]);
 
   const triggerSpaceLongPressAction = useCallback(() => {
     const action = settingsLongPressKey === 'space' ? 'settings' : spaceLongPressAction;
@@ -575,22 +699,36 @@ export function TypeCraftKeyboard({
     if (!swipeActiveRef.current || !swipeTypingEnabled || mode !== 'letters') return;
     const rect = matrixRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    setTrailPoints((prev) => (prev.length > 48 ? [...prev.slice(1), point] : [...prev, point]));
+    pendingPointRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
 
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    const keyBtn = el?.closest<HTMLElement>('[data-key-char]');
-    const ch = keyBtn?.dataset.keyChar;
-    if (ch && /[a-zA-Z]/.test(ch)) {
-      const lower = ch.toLowerCase();
-      const arr = swipeLettersRef.current;
-      if (arr[arr.length - 1] !== lower) {
-        arr.push(lower);
-      }
+    if (swipeRafRef.current === null) {
+      const cx = e.clientX;
+      const cy = e.clientY;
+      swipeRafRef.current = window.requestAnimationFrame(() => {
+        swipeRafRef.current = null;
+        const pt = pendingPointRef.current;
+        if (pt && swipeActiveRef.current) {
+          setTrailPoints((prev) => (prev.length > 42 ? [...prev.slice(1), pt] : [...prev, pt]));
+          const el = document.elementFromPoint(cx, cy);
+          const keyBtn = el?.closest<HTMLElement>('[data-key-char]');
+          const ch = keyBtn?.dataset.keyChar;
+          if (ch && /[a-zA-Z]/.test(ch)) {
+            const lower = ch.toLowerCase();
+            const arr = swipeLettersRef.current;
+            if (arr[arr.length - 1] !== lower) {
+              arr.push(lower);
+            }
+          }
+        }
+      });
     }
   };
 
   const handleMatrixPointerEnd = () => {
+    if (swipeRafRef.current !== null) {
+      window.cancelAnimationFrame(swipeRafRef.current);
+      swipeRafRef.current = null;
+    }
     if (!swipeActiveRef.current) return;
     swipeActiveRef.current = false;
     const visited = [...swipeLettersRef.current];
@@ -719,6 +857,7 @@ export function TypeCraftKeyboard({
           showAltHints={showAltHints || Boolean(digitHint)}
           longPressDelayMs={longPressDelayMs}
           highContrast={highContrast}
+          reduceMotion={reduceMotionEnabled}
           effectOverride={resolvedEffect}
           motionOverride={resolvedMotion}
           ariaLabel={`Key ${display}`}
@@ -816,13 +955,36 @@ export function TypeCraftKeyboard({
                   >
                     {orderedSuggestions.slice(0, 3).map((item, idx) => {
                       const isPrimary = idx === 1 || orderedSuggestions.length === 1;
+                      const prefixTag =
+                        item.source === 'math'
+                          ? '= '
+                          : item.source === 'shortcut'
+                            ? '⚡ '
+                            : item.source === 'ai'
+                              ? '✦ '
+                              : '';
                       return (
                         <button
                           key={`${item.word}-${idx}`}
                           type="button"
                           onClick={() => {
                             playFeedback('letter');
-                            if (item.source === 'next') {
+                            if (item.source === 'emoji') {
+                              const pad =
+                                cursorPos > 0 && !/[\s\n]/.test(currentText[cursorPos - 1])
+                                  ? ' '
+                                  : '';
+                              onRecordRecentEmoji(item.word);
+                              onCommitText(`${pad}${item.word} `);
+                            } else if (item.source === 'math') {
+                              if (item.replaceLen && item.replaceLen > 0) {
+                                onReplaceActiveWord(item.word, true, item.replaceLen);
+                              } else {
+                                onCommitText(`${item.word} `);
+                              }
+                            } else if (item.source === 'shortcut') {
+                              onReplaceActiveWord(item.word, true, item.replaceLen);
+                            } else if (item.source === 'next' || item.source === 'ai') {
                               const pad =
                                 cursorPos > 0 && !/[\s\n]/.test(currentText[cursorPos - 1])
                                   ? ' '
@@ -834,12 +996,16 @@ export function TypeCraftKeyboard({
                           }}
                           className="flex h-8 items-center justify-center truncate px-2 text-xs transition-opacity hover:opacity-75 cursor-pointer sm:text-[13px]"
                           style={{
-                            color: isPrimary ? theme.accentFace : theme.toolbarText,
-                            fontWeight: isPrimary ? 600 : 400,
+                            color:
+                              item.source === 'math' || item.source === 'ai' || isPrimary
+                                ? theme.accentFace
+                                : theme.toolbarText,
+                            fontWeight: isPrimary || item.source === 'math' ? 600 : 400,
                             borderColor: theme.toolbarBorder,
                           }}
+                          title={item.word}
                         >
-                          <span className="truncate">{item.word}</span>
+                          <span className="truncate">{prefixTag}{item.word}</span>
                         </button>
                       );
                     })}
@@ -966,8 +1132,25 @@ export function TypeCraftKeyboard({
               )}
             </div>
 
-            {/* Far Right: Instant Auto-Prediction On/Off Toggle */}
+            {/* Far Right: Always-accessible Speak-to-Type Mic, Undo/Redo, & Instant Auto-Prediction Toggle */}
             <div className="flex shrink-0 items-center gap-0.5">
+              {voiceButtonEnabled && (
+                <button
+                  type="button"
+                  onClick={toggleVoiceDictation}
+                  aria-label={isListening ? 'Stop speak to type' : 'Speak to type'}
+                  title={isListening ? 'Stop recording' : 'Speak to type'}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                    isListening ? 'animate-pulse' : ''
+                  }`}
+                  style={{
+                    backgroundColor: isListening ? '#DC2626' : 'transparent',
+                    color: isListening ? '#FFFFFF' : theme.toolbarText,
+                  }}
+                >
+                  {isListening ? <MicOff className="h-4 w-4" strokeWidth={2.2} /> : <Mic className="h-4 w-4" strokeWidth={2.2} />}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onUndo}
@@ -1011,6 +1194,31 @@ export function TypeCraftKeyboard({
           </div>
         )}
       </div>
+
+      {/* Live Speak-to-Type Listening Banner */}
+      {isListening && (
+        <div
+          className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
+          style={{
+            backgroundColor: '#DC2626',
+            color: '#FFFFFF',
+          }}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-white animate-pulse" />
+            <span className="truncate font-medium">
+              {interimTranscript || 'Listening — speak now to type...'}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={toggleVoiceDictation}
+            className="shrink-0 rounded-md bg-white/20 px-2 py-0.5 text-[11px] font-semibold cursor-pointer"
+          >
+            Stop
+          </button>
+        </div>
+      )}
 
       {/* Live Spell Check Issue Bar */}
       {spellCheckEnabled && drawerOpen === 'none' && spellIssues.length > 0 && (
@@ -1064,9 +1272,25 @@ export function TypeCraftKeyboard({
       {drawerOpen === 'assist' && (
         <WritingAssistPanel
           theme={theme}
+          aiEnabled={aiWritingAssistEnabled}
+          aiLoading={aiLoading}
+          aiError={aiError}
+          smartReplies={smartWritingEnabled ? smartReplies : []}
           onApply={(action) => {
             playFeedback('space');
             onApplyWritingAssist(action);
+          }}
+          onApplyAi={(mode) => {
+            playFeedback('space');
+            onApplyAiAssist(mode);
+          }}
+          onGenerateSmartReplies={() => {
+            playFeedback('letter');
+            onGenerateSmartReplies();
+          }}
+          onTranslateAi={(lang) => {
+            playFeedback('space');
+            onTranslateAi(lang);
           }}
           onInsertTemplate={(tpl) => {
             playFeedback('letter');
@@ -1098,8 +1322,10 @@ export function TypeCraftKeyboard({
       {drawerOpen === 'emoji' && (
         <EmojiKaomojiPanel
           theme={theme}
-          onPick={(text) => {
+          recentEmojis={recentEmojis}
+          onPick={(text, isEmoji) => {
             playFeedback('letter');
+            if (isEmoji) onRecordRecentEmoji(text);
             onCommitText(text);
           }}
           onClose={() => setDrawerOpen('none')}
@@ -1124,27 +1350,40 @@ export function TypeCraftKeyboard({
           ) : (
             <>
               <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
-                {clipboardItems.slice(0, 5).map((clip) => (
-                  <button
-                    key={clip.id}
-                    type="button"
-                    onClick={() => {
-                      playFeedback('letter');
-                      onCommitText(clip.text);
-                      setDrawerOpen('none');
-                      setMode('letters');
-                    }}
-                    className="max-w-[140px] shrink-0 truncate rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-opacity hover:opacity-80 cursor-pointer"
-                    style={{
-                      backgroundColor: theme.keyFace,
-                      color: theme.keyText,
-                      border: `1px solid ${clip.pinned ? theme.accentFace : theme.keyBorder}`,
-                    }}
-                    title={clip.text}
-                  >
-                    {clip.text.replace(/\s+/g, ' ').trim()}
-                  </button>
-                ))}
+                {clipboardItems.slice(0, 5).map((clip) => {
+                  const kind = detectClipboardChipKind(clip.text);
+                  const badge =
+                    kind === 'otp'
+                      ? 'OTP '
+                      : kind === 'email'
+                        ? '✉ '
+                        : kind === 'url'
+                          ? '🔗 '
+                          : kind === 'phone'
+                            ? '📞 '
+                            : '';
+                  return (
+                    <button
+                      key={clip.id}
+                      type="button"
+                      onClick={() => {
+                        playFeedback('letter');
+                        onCommitText(clip.text);
+                        setDrawerOpen('none');
+                        setMode('letters');
+                      }}
+                      className="max-w-[150px] shrink-0 truncate rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-opacity hover:opacity-80 cursor-pointer"
+                      style={{
+                        backgroundColor: theme.keyFace,
+                        color: theme.keyText,
+                        border: `1px solid ${clip.pinned || kind === 'otp' ? theme.accentFace : theme.keyBorder}`,
+                      }}
+                      title={clip.text}
+                    >
+                      {badge}{clip.text.replace(/\s+/g, ' ').trim()}
+                    </button>
+                  );
+                })}
               </div>
               <button
                 type="button"
@@ -1522,12 +1761,13 @@ export function TypeCraftKeyboard({
                 theme={theme}
                 heightPx={effectiveKeyHeight}
                 variant="modifier"
-                flexGrow={1}
+                flexGrow={0.95}
                 showPopup={showKeyPopup}
                 showAltHints={showAltHints || settingsLongPressKey === 'comma'}
                 altHintOverride={settingsLongPressKey === 'comma' ? '⚙' : undefined}
                 longPressDelayMs={longPressDelayMs}
                 highContrast={highContrast}
+                reduceMotion={reduceMotionEnabled}
                 ariaLabel="Comma"
                 onPressStart={() => playFeedback('letter')}
                 onTrigger={(override) => commitPunctuationSmart(override ?? ',')}
@@ -1541,7 +1781,25 @@ export function TypeCraftKeyboard({
                 }
               />
 
-              <div className="relative select-none touch-none" style={{ flexGrow: 4.5, flexBasis: 0 }}>
+              {/* Dedicated Gboard-Style Full Emoji Key on Bottom Row */}
+              {emojiButtonEnabled && (
+                <MechanicalKeycap
+                  label={<Smile className="h-5 w-5" strokeWidth={1.9} />}
+                  theme={theme}
+                  heightPx={effectiveKeyHeight}
+                  variant={drawerOpen === 'emoji' ? 'accent' : 'modifier'}
+                  flexGrow={0.95}
+                  activeState={drawerOpen === 'emoji'}
+                  showPopup={false}
+                  highContrast={highContrast}
+                  reduceMotion={reduceMotionEnabled}
+                  ariaLabel="Open Emoji keyboard"
+                  onPressStart={() => playFeedback('space')}
+                  onTrigger={() => toggleDrawer('emoji')}
+                />
+              )}
+
+              <div className="relative select-none touch-none" style={{ flexGrow: emojiButtonEnabled ? 3.8 : 4.5, flexBasis: 0 }}>
                 <button
                   type="button"
                   aria-label="Spacebar — drag horizontally to scrub cursor, hold for assigned action"

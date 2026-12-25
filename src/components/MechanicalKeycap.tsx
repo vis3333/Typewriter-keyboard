@@ -18,6 +18,7 @@ interface MechanicalKeycapProps {
   longPressDigit?: string;
   longPressDelayMs?: number;
   highContrast?: boolean;
+  reduceMotion?: boolean;
   effectOverride?: KeysCafeEffect;
   motionOverride?: KeyMotionEffect;
   ariaLabel: string;
@@ -39,7 +40,7 @@ const SPARK_VECTORS = [
   { dx: '12px', dy: '26px' },
 ];
 
-export function MechanicalKeycap({
+export const MechanicalKeycap = React.memo(function MechanicalKeycap({
   label,
   dataKeyChar,
   popupText,
@@ -56,6 +57,7 @@ export function MechanicalKeycap({
   longPressDigit,
   longPressDelayMs = 360,
   highContrast = false,
+  reduceMotion = false,
   effectOverride,
   motionOverride,
   ariaLabel,
@@ -112,8 +114,8 @@ export function MechanicalKeycap({
     };
   }, []);
 
-  const activeEffect = effectOverride ?? theme.effect ?? 'none';
-  const activeMotion = motionOverride ?? theme.motion ?? 'classic';
+  const activeEffect = reduceMotion ? 'none' : (effectOverride ?? theme.effect ?? 'none');
+  const activeMotion = reduceMotion ? 'classic' : (motionOverride ?? theme.motion ?? 'classic');
 
   const faceColor =
     variant === 'accent'
@@ -139,6 +141,7 @@ export function MechanicalKeycap({
   const translateY = pressed ? 3 : 0;
 
   const fireEffect = () => {
+    if (reduceMotion) return;
     if (activeEffect !== 'none') setBurstId((id) => id + 1);
     if (activeMotion === 'jiggle' || activeMotion === 'pop') {
       if (motionTimerRef.current !== null) window.clearTimeout(motionTimerRef.current);
@@ -379,21 +382,22 @@ export function MechanicalKeycap({
           borderRadius: `${radius}px`,
           backgroundColor: faceColor,
           color: textColor,
-          backdropFilter: theme.glassBlur ? 'blur(10px)' : undefined,
-          WebkitBackdropFilter: theme.glassBlur ? 'blur(10px)' : undefined,
+          backdropFilter: !reduceMotion && theme.glassBlur ? 'blur(6px)' : undefined,
+          WebkitBackdropFilter: !reduceMotion && theme.glassBlur ? 'blur(6px)' : undefined,
           border: highContrast
             ? `2px solid ${theme.keyText}`
             : `1px solid ${activeState ? theme.accentFace : theme.keyBorder}`,
           boxShadow: [
             `0 ${lipHeight}px 0 0 ${bevelColor}`,
-            pressed ? '0 1px 2px rgba(0,0,0,0.2)' : '0 4px 8px -2px rgba(0,0,0,0.22)',
+            pressed ? '0 1px 2px rgba(0,0,0,0.2)' : '0 3px 6px -2px rgba(0,0,0,0.2)',
             theme.keyDishShadow,
-            theme.neonGlow ?? '',
+            !reduceMotion && theme.neonGlow ? theme.neonGlow : '',
           ]
             .filter(Boolean)
             .join(', '),
           transform: `translateY(${translateY}px)`,
-          transition: transitionCss,
+          willChange: 'transform',
+          transition: reduceMotion ? 'none' : transitionCss,
           fontFamily: variant === 'default' ? theme.keyFontFamily : undefined,
           fontStyle: variant === 'default' && theme.legendItalic ? 'italic' : 'normal',
         }}
@@ -422,4 +426,4 @@ export function MechanicalKeycap({
       </button>
     </div>
   );
-}
+});

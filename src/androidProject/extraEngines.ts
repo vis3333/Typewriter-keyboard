@@ -498,25 +498,66 @@ class PredictionEngine {
     }
 
     /**
-     * Inspects up to the last 32 characters before the cursor and returns up to [maxResults]
+     * Inspects up to the last 40 characters before the cursor and returns up to [maxResults]
      * predictions ordered with the strongest candidate in the center slot ([1]).
      */
-    fun predict(beforeCursor: String, maxResults: Int = 3): PredictionResult {
-        val window = beforeCursor.takeLast(32)
+    fun predict(
+        beforeCursor: String,
+        maxResults: Int = 3,
+        enableEmojiSuggestions: Boolean = true,
+        enableInlineCalculator: Boolean = true,
+        enableTextShortcuts: Boolean = true,
+    ): PredictionResult {
+        val window = beforeCursor.takeLast(40)
+
+        // 1) Safe inline math calculator (e.g., "12+8=" -> "20")
+        if (enableInlineCalculator && window.endsWith("=")) {
+            val mathMatch = mathExprRegex.find(window)
+            if (mathMatch != null) {
+                val expr = mathMatch.groupValues[1]
+                val evaluated = evaluateInlineMath(expr)
+                if (evaluated != null) {
+                    return PredictionResult(
+                        suggestions = listOf(evaluated),
+                        activePrefix = mathMatch.value,
+                        primaryCandidate = evaluated,
+                    )
+                }
+            }
+        }
+
         val activePrefix = trailingWordRegex.find(window)?.value.orEmpty()
 
         if (activePrefix.isNotEmpty()) {
             val lower = activePrefix.lowercase()
             val typoFix = commonTypos[lower]
+            val shortcut = if (enableTextShortcuts) defaultShortcuts[lower] else null
+            val emoji = if (enableEmojiSuggestions) emojiKeywords[lower] else null
             val matches = collectPrefixMatches(lower, limit = 16)
                 .sortedByDescending { scoreWord(it.word, it.baseFrequency) }
                 .map { matchCase(activePrefix, it.word) }
 
             val ranked = LinkedHashSet<String>()
+            if (shortcut != null) {
+                ranked.add(shortcut)
+            }
             if (typoFix != null && !typoFix.equals(lower, ignoreCase = true)) {
                 ranked.add(matchCase(activePrefix, typoFix))
             }
             ranked.addAll(matches)
+            if (emoji != null && !ranked.contains(emoji)) {
+                if (ranked.size >= maxResults) {
+                    val trimmed = ranked.take(maxResults - 1).toMutableList()
+                    trimmed.add(emoji)
+                    val ordered = orderPrimaryCenter(trimmed)
+                    return PredictionResult(
+                        suggestions = ordered,
+                        activePrefix = activePrefix,
+                        primaryCandidate = trimmed.firstOrNull(),
+                    )
+                }
+                ranked.add(emoji)
+            }
 
             // Backfill so the 3-slot toolbar stays balanced when prefix is obscure
             if (ranked.size < maxResults) {
@@ -553,13 +594,19 @@ class PredictionEngine {
         ranked.addAll(
             bigramCandidates.sortedByDescending { userFrequency[it.lowercase()] ?: 0 },
         )
+        if (enableEmojiSuggestions && prevWord != null) {
+            val prevEmoji = emojiKeywords[prevWord]
+            if (prevEmoji != null && ranked.size < maxResults) {
+                ranked.add(prevEmoji)
+            }
+        }
         for (starter in defaultStarters) {
             if (ranked.size >= maxResults) break
             ranked.add(starter)
         }
 
         val cased = ranked.take(maxResults).map { word ->
-            if (shouldCapitalize && word.isNotEmpty()) {
+            if (shouldCapitalize && word.isNotEmpty() && word.first().isLetter()) {
                 word.replaceFirstChar { it.uppercase() }
             } else {
                 word
@@ -576,8 +623,110 @@ class PredictionEngine {
 
     /** Returns the length of the active composing word immediately before the cursor. */
     fun activePrefixLength(beforeCursor: String): Int {
-        val window = beforeCursor.takeLast(32)
+        val window = beforeCursor.takeLast(40)
         return trailingWordRegex.find(window)?.value?.length ?: 0
+    }
+
+    /** Computes how many chars before the cursor should be replaced when tapping [candidate]. */
+    fun replacementLength(beforeCursor: String, candidate: String): Int {
+        val window = beforeCursor.takeLast(40)
+        if (window.endsWith("=")) {
+            val mathMatch = mathExprRegex.find(window)
+            if (mathMatch != null && evaluateInlineMath(mathMatch.groupValues[1]) == candidate) {
+                return mathMatch.value.length
+            }
+        }
+        // Appending an emoji keeps the typed word intact
+        if (emojiSet.contains(candidate)) {
+            return 0
+        }
+        return activePrefixLength(window)
+    }
+
+    /** Safe recursive-descent arithmetic evaluator (+ - * / % parentheses). */
+    fun evaluateInlineMath(rawExpr: String): String? {
+        val expr = rawExpr.replace("×", "*").replace("÷", "/").replace(" ", "")
+        if (expr.isEmpty() || expr.length > 48 || !expr.all { it.isDigit() || it in ".+-*/%()" }) {
+            return null
+        }
+        val value = InlineMathParser(expr).parse() ?: return null
+        return if (kotlin.math.abs(value - kotlin.math.rint(value)) < 1e-9 && kotlin.math.abs(value) < 1e12) {
+            kotlin.math.rint(value).toLong().toString()
+        } else {
+            String.format(java.util.Locale.US, "%.4f", value).trimEnd('0').trimEnd('.')
+        }
+    }
+
+    private class InlineMathParser(private val expr: String) {
+        private var pos = 0
+
+        fun parse(): Double? {
+            val result = parseExpr() ?: return null
+            return if (pos == expr.length && result.isFinite()) result else null
+        }
+
+        private fun peek(): Char? = if (pos < expr.length) expr[pos] else null
+        private fun consume(): Char = expr[pos++]
+
+        private fun parseExpr(): Double? {
+            var left = parseTerm() ?: return null
+            while (true) {
+                val op = peek()
+                if (op != '+' && op != '-') break
+                consume()
+                val right = parseTerm() ?: return null
+                left = if (op == '+') left + right else left - right
+                if (!left.isFinite()) return null
+            }
+            return left
+        }
+
+        private fun parseTerm(): Double? {
+            var left = parsePrimary() ?: return null
+            while (true) {
+                val op = peek()
+                if (op != '*' && op != '/' && op != '%') break
+                consume()
+                val right = parsePrimary() ?: return null
+                left = when (op) {
+                    '*' -> left * right
+                    '/' -> if (right == 0.0) return null else left / right
+                    else -> if (right == 0.0) return null else left % right
+                }
+                if (!left.isFinite()) return null
+            }
+            return left
+        }
+
+        private fun parsePrimary(): Double? {
+            val ch = peek() ?: return null
+            if (ch == '(') {
+                consume()
+                val v = parseExpr() ?: return null
+                if (peek() != ')') return null
+                consume()
+                return v
+            }
+            if (ch == '-') {
+                consume()
+                return parsePrimary()?.let { -it }
+            }
+            if (ch == '+') {
+                consume()
+                return parsePrimary()
+            }
+            val start = pos
+            var dotSeen = false
+            while (pos < expr.length && (expr[pos].isDigit() || expr[pos] == '.')) {
+                if (expr[pos] == '.') {
+                    if (dotSeen) return null
+                    dotSeen = true
+                }
+                pos++
+            }
+            if (pos == start) return null
+            return expr.substring(start, pos).toDoubleOrNull()
+        }
     }
 
     /** Boosts a word's local frequency score when the user accepts it and ensures it is in the Trie. */
@@ -646,7 +795,55 @@ class PredictionEngine {
     }
 
     companion object {
+        private val mathExprRegex = Regex("([0-9][0-9.+\\\\-*/%() ×÷]*[+\\\\-*/%×÷][0-9.+\\\\-*/%() ×÷]*)=\$")
         private val defaultStarters = listOf("the", "I", "you")
+
+        private val defaultShortcuts = mapOf(
+            "omw" to "On my way!",
+            "brb" to "Be right back",
+            "ty" to "Thank you!",
+            "np" to "No problem!",
+            "idk" to "I don't know",
+            "fyi" to "For your information",
+            "asap" to "as soon as possible",
+        )
+
+        private val emojiKeywords = mapOf(
+            "happy" to "😊",
+            "smile" to "😄",
+            "laugh" to "😂",
+            "lol" to "😂",
+            "love" to "❤️",
+            "heart" to "❤️",
+            "fire" to "🔥",
+            "lit" to "🔥",
+            "ok" to "👌",
+            "good" to "👍",
+            "yes" to "👍",
+            "thanks" to "🙏",
+            "thank" to "🙏",
+            "please" to "🙏",
+            "rocket" to "🚀",
+            "cool" to "😎",
+            "clap" to "👏",
+            "star" to "⭐",
+            "music" to "🎵",
+            "coffee" to "☕",
+            "sun" to "☀️",
+            "moon" to "🌙",
+            "check" to "✅",
+            "done" to "✅",
+            "idea" to "💡",
+            "party" to "🎉",
+            "sad" to "😢",
+            "wow" to "😮",
+            "think" to "🤔",
+            "wave" to "👋",
+            "hi" to "👋",
+            "hey" to "👋",
+        )
+
+        private val emojiSet = emojiKeywords.values.toSet()
 
         private val commonTypos = mapOf(
             "teh" to "the",

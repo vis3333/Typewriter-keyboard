@@ -86,6 +86,15 @@ data class KeyboardSettings(
     val displayMode: String = "standard",
     val layoutVariant: String = "qwerty",
     val toolbarCollapsed: Boolean = false,
+    val voiceButtonEnabled: Boolean = true,
+    val aiPredictionsEnabled: Boolean = true,
+    val aiWritingAssistEnabled: Boolean = true,
+    val emojiSuggestionsEnabled: Boolean = true,
+    val smartWritingEnabled: Boolean = true,
+    val inlineCalculatorEnabled: Boolean = true,
+    val textShortcutsEnabled: Boolean = true,
+    val reduceMotionEnabled: Boolean = false,
+    val recentEmojis: String = "😀,😂,❤️,🔥,👍,✨,🙏,🎉",
 )
 
 class KeyboardPreferencesRepository(private val context: Context) {
@@ -117,6 +126,15 @@ class KeyboardPreferencesRepository(private val context: Context) {
         val DISPLAY_MODE = stringPreferencesKey("display_mode")
         val LAYOUT_VARIANT = stringPreferencesKey("layout_variant")
         val TOOLBAR_COLLAPSED = booleanPreferencesKey("toolbar_collapsed")
+        val VOICE_BUTTON_ENABLED = booleanPreferencesKey("voice_button_enabled")
+        val AI_PREDICTIONS_ENABLED = booleanPreferencesKey("ai_predictions_enabled")
+        val AI_WRITING_ASSIST_ENABLED = booleanPreferencesKey("ai_writing_assist_enabled")
+        val EMOJI_SUGGESTIONS_ENABLED = booleanPreferencesKey("emoji_suggestions_enabled")
+        val SMART_WRITING_ENABLED = booleanPreferencesKey("smart_writing_enabled")
+        val INLINE_CALCULATOR_ENABLED = booleanPreferencesKey("inline_calculator_enabled")
+        val TEXT_SHORTCUTS_ENABLED = booleanPreferencesKey("text_shortcuts_enabled")
+        val REDUCE_MOTION_ENABLED = booleanPreferencesKey("reduce_motion_enabled")
+        val RECENT_EMOJIS = stringPreferencesKey("recent_emojis")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = context.keyboardDataStore.data.map { prefs ->
@@ -153,6 +171,15 @@ class KeyboardPreferencesRepository(private val context: Context) {
             displayMode = prefs[Keys.DISPLAY_MODE] ?: "standard",
             layoutVariant = prefs[Keys.LAYOUT_VARIANT] ?: "qwerty",
             toolbarCollapsed = prefs[Keys.TOOLBAR_COLLAPSED] ?: false,
+            voiceButtonEnabled = prefs[Keys.VOICE_BUTTON_ENABLED] ?: true,
+            aiPredictionsEnabled = prefs[Keys.AI_PREDICTIONS_ENABLED] ?: true,
+            aiWritingAssistEnabled = prefs[Keys.AI_WRITING_ASSIST_ENABLED] ?: true,
+            emojiSuggestionsEnabled = prefs[Keys.EMOJI_SUGGESTIONS_ENABLED] ?: true,
+            smartWritingEnabled = prefs[Keys.SMART_WRITING_ENABLED] ?: true,
+            inlineCalculatorEnabled = prefs[Keys.INLINE_CALCULATOR_ENABLED] ?: true,
+            textShortcutsEnabled = prefs[Keys.TEXT_SHORTCUTS_ENABLED] ?: true,
+            reduceMotionEnabled = prefs[Keys.REDUCE_MOTION_ENABLED] ?: false,
+            recentEmojis = prefs[Keys.RECENT_EMOJIS] ?: "😀,😂,❤️,🔥,👍,✨,🙏,🎉",
         )
     }
 
@@ -261,6 +288,50 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
     suspend fun setToolbarCollapsed(collapsed: Boolean) {
         context.keyboardDataStore.edit { it[Keys.TOOLBAR_COLLAPSED] = collapsed }
+    }
+
+    suspend fun setVoiceButtonEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.VOICE_BUTTON_ENABLED] = enabled }
+    }
+
+    suspend fun setAiPredictionsEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.AI_PREDICTIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setAiWritingAssistEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.AI_WRITING_ASSIST_ENABLED] = enabled }
+    }
+
+    suspend fun setEmojiSuggestionsEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.EMOJI_SUGGESTIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setSmartWritingEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.SMART_WRITING_ENABLED] = enabled }
+    }
+
+    suspend fun setInlineCalculatorEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.INLINE_CALCULATOR_ENABLED] = enabled }
+    }
+
+    suspend fun setTextShortcutsEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.TEXT_SHORTCUTS_ENABLED] = enabled }
+    }
+
+    suspend fun setReduceMotionEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.REDUCE_MOTION_ENABLED] = enabled }
+    }
+
+    suspend fun recordRecentEmoji(emoji: String) {
+        val clean = emoji.trim()
+        if (clean.isEmpty()) return
+        context.keyboardDataStore.edit { prefs ->
+            val current = (prefs[Keys.RECENT_EMOJIS] ?: "😀,😂,❤️,🔥,👍,✨,🙏,🎉")
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && it != clean }
+            prefs[Keys.RECENT_EMOJIS] = (listOf(clean) + current).take(24).joinToString(",")
+        }
     }
 }
 `,
@@ -847,10 +918,12 @@ abstract class LifecycleInputMethodService :
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import android.speech.RecognizerIntent
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.Toast
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -879,10 +952,12 @@ import com.typecraft.ime.nlp.PredictionEngine
 import com.typecraft.ime.nlp.WritingAssistEngine
 import com.typecraft.ime.ui.MainActivity
 import com.typecraft.ime.ui.keyboard.TypeCraftKeyboardView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class TypeCraftInputMethodService : LifecycleInputMethodService() {
 
@@ -907,6 +982,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
     private var lastShiftTapMs = 0L
     private var lastSpaceTapMs = 0L
     private var backspaceJob: Job? = null
+    private var predictionJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -924,7 +1000,10 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
             prefsRepo.settingsFlow.collect { updated ->
                 val predictionPrefChanged =
                     updated.showSuggestions != currentSettings.showSuggestions ||
-                        updated.incognitoMode != currentSettings.incognitoMode
+                        updated.incognitoMode != currentSettings.incognitoMode ||
+                        updated.emojiSuggestionsEnabled != currentSettings.emojiSuggestionsEnabled ||
+                        updated.inlineCalculatorEnabled != currentSettings.inlineCalculatorEnabled ||
+                        updated.textShortcutsEnabled != currentSettings.textShortcutsEnabled
                 currentSettings = updated
                 if (predictionPrefChanged) {
                     refreshPredictions()
@@ -962,6 +1041,8 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     onToggleToolbarCollapsed = { toggleToolbarCollapsed() },
                     onCycleSoundProfile = { cycleSoundProfile() },
                     onOpenAppSettings = { openAppSettings() },
+                    onStartVoiceTyping = { startVoiceTyping() },
+                    onRecordRecentEmoji = { emoji -> recordRecentEmoji(emoji) },
                     onShiftTap = { handleShiftTap() },
                     onBackspacePress = { deleteSingleCharacter() },
                     onBackspaceSwipeLeft = { deletePrecedingWord() },
@@ -1047,6 +1128,8 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
 
     override fun onDestroy() {
         stopAcceleratingBackspace()
+        predictionJob?.cancel()
+        predictionJob = null
         clipboardHistoryManager.stop()
         soundEngine.release()
         super.onDestroy()
@@ -1280,6 +1363,14 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                 "longPressDelayMs" -> prefsRepo.setLongPressDelayMs(value as Int)
                 "keyHeightDp" -> prefsRepo.setKeyHeightDp(value as Int)
                 "toolbarCollapsed" -> prefsRepo.setToolbarCollapsed(value as Boolean)
+                "voiceButtonEnabled" -> prefsRepo.setVoiceButtonEnabled(value as Boolean)
+                "aiPredictionsEnabled" -> prefsRepo.setAiPredictionsEnabled(value as Boolean)
+                "aiWritingAssistEnabled" -> prefsRepo.setAiWritingAssistEnabled(value as Boolean)
+                "emojiSuggestionsEnabled" -> prefsRepo.setEmojiSuggestionsEnabled(value as Boolean)
+                "smartWritingEnabled" -> prefsRepo.setSmartWritingEnabled(value as Boolean)
+                "inlineCalculatorEnabled" -> prefsRepo.setInlineCalculatorEnabled(value as Boolean)
+                "textShortcutsEnabled" -> prefsRepo.setTextShortcutsEnabled(value as Boolean)
+                "reduceMotionEnabled" -> prefsRepo.setReduceMotionEnabled(value as Boolean)
             }
         }
     }
@@ -1314,26 +1405,43 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun refreshPredictions() {
+        predictionJob?.cancel()
         if (!currentSettings.showSuggestions || currentSettings.incognitoMode) {
             if (predictions.isNotEmpty()) {
                 predictions = emptyList()
             }
             return
         }
-        val before = currentInputConnection?.getTextBeforeCursor(32, 0)?.toString().orEmpty()
-        predictions = predictionEngine.predict(before, maxResults = 3).suggestions
+        val before = currentInputConnection?.getTextBeforeCursor(40, 0)?.toString().orEmpty()
+        val snap = currentSettings
+        predictionJob = lifecycleScope.launch {
+            delay(28L)
+            val result = withContext(Dispatchers.Default) {
+                predictionEngine.predict(
+                    beforeCursor = before,
+                    maxResults = 3,
+                    enableEmojiSuggestions = snap.emojiSuggestionsEnabled,
+                    enableInlineCalculator = snap.inlineCalculatorEnabled,
+                    enableTextShortcuts = snap.textShortcutsEnabled,
+                )
+            }
+            if (predictions != result.suggestions) {
+                predictions = result.suggestions
+            }
+        }
     }
 
     private fun handleSuggestionTap(word: String) {
         val ic = currentInputConnection ?: return
-        val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
-        val activeLen = predictionEngine.activePrefixLength(before)
+        val before = ic.getTextBeforeCursor(40, 0)?.toString().orEmpty()
+        val activeLen = predictionEngine.replacementLength(before, word)
+        val appendSpace = !word.endsWith(" ")
 
         ic.beginBatchEdit()
         if (activeLen > 0) {
             ic.deleteSurroundingText(activeLen, 0)
         }
-        ic.commitText("\$word ", 1)
+        ic.commitText(if (appendSpace) "\$word " else word, 1)
         ic.endBatchEdit()
 
         predictionEngine.recordWordUsage(word)
@@ -1383,6 +1491,26 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         startActivity(intent)
+    }
+
+    private fun startVoiceTyping() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val launched = runCatching {
+            startActivity(intent)
+        }.isSuccess
+        if (!launched) {
+            Toast.makeText(this, "Voice typing is not available on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun recordRecentEmoji(emoji: String) {
+        lifecycleScope.launch {
+            prefsRepo.recordRecentEmoji(emoji)
+        }
     }
 }
 `,

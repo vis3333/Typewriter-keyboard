@@ -520,6 +520,200 @@ export const QUICK_EMOJIS: string[] = [
   '🤝', '📌', '📝', '🎙️', '☕', '🌟', '💎', '🎨', '🔊', '📱',
 ];
 
+export type EmojiCategoryId =
+  | 'recent'
+  | 'smileys'
+  | 'gestures'
+  | 'hearts'
+  | 'animals'
+  | 'food'
+  | 'travel'
+  | 'objects';
+
+export interface EmojiEntry {
+  char: string;
+  name: string;
+  category: Exclude<EmojiCategoryId, 'recent'>;
+  keywords: string[];
+}
+
+export const EMOJI_CATEGORIES: Array<{ id: EmojiCategoryId; label: string; icon: string }> = [
+  { id: 'recent', label: 'Recent', icon: '🕒' },
+  { id: 'smileys', label: 'Smileys', icon: '😀' },
+  { id: 'gestures', label: 'People', icon: '👍' },
+  { id: 'hearts', label: 'Hearts', icon: '❤️' },
+  { id: 'animals', label: 'Nature', icon: '🌿' },
+  { id: 'food', label: 'Food', icon: '☕' },
+  { id: 'travel', label: 'Travel', icon: '🚀' },
+  { id: 'objects', label: 'Objects', icon: '⌨️' },
+];
+
+export const EMOJI_CATALOG: EmojiEntry[] = [
+  // Smileys
+  { char: '😀', name: 'grinning face', category: 'smileys', keywords: ['happy', 'smile', 'grin', 'glad'] },
+  { char: '😄', name: 'smiling eyes', category: 'smileys', keywords: ['happy', 'joy', 'smile'] },
+  { char: '😁', name: 'beaming face', category: 'smileys', keywords: ['grin', 'happy', 'teeth'] },
+  { char: '😂', name: 'tears of joy', category: 'smileys', keywords: ['laugh', 'lol', 'funny', 'haha'] },
+  { char: '🤣', name: 'rofl', category: 'smileys', keywords: ['laugh', 'rofl', 'funny', 'lmao'] },
+  { char: '😊', name: 'blushing smile', category: 'smileys', keywords: ['happy', 'warm', 'shy', 'thanks'] },
+  { char: '🥹', name: 'holding tears', category: 'smileys', keywords: ['touched', 'aww', 'cute', 'proud'] },
+  { char: '😍', name: 'heart eyes', category: 'smileys', keywords: ['love', 'crush', 'adore', 'wow'] },
+  { char: '🥰', name: 'smiling with hearts', category: 'smileys', keywords: ['love', 'sweet', 'affection'] },
+  { char: '😘', name: 'blowing kiss', category: 'smileys', keywords: ['kiss', 'love', 'xo'] },
+  { char: '😎', name: 'cool sunglasses', category: 'smileys', keywords: ['cool', 'awesome', 'chill', 'swag'] },
+  { char: '🥳', name: 'party face', category: 'smileys', keywords: ['party', 'celebrate', 'birthday', 'congrats'] },
+  { char: '🤩', name: 'star struck', category: 'smileys', keywords: ['amazing', 'wow', 'star', 'excited'] },
+  { char: '🤔', name: 'thinking face', category: 'smileys', keywords: ['think', 'hmm', 'wonder', 'question'] },
+  { char: '🤗', name: 'hugging face', category: 'smileys', keywords: ['hug', 'warm', 'welcome'] },
+  { char: '😏', name: 'smirk', category: 'smileys', keywords: ['smirk', 'sly', 'flirt'] },
+  { char: '😌', name: 'relieved', category: 'smileys', keywords: ['calm', 'peace', 'relief'] },
+  { char: '😴', name: 'sleeping', category: 'smileys', keywords: ['sleep', 'tired', 'zzz', 'night'] },
+  { char: '😅', name: 'sweat smile', category: 'smileys', keywords: ['awkward', 'phew', 'nervous'] },
+  { char: '😢', name: 'crying face', category: 'smileys', keywords: ['sad', 'cry', 'tear', 'sorry'] },
+  { char: '😭', name: 'loudly crying', category: 'smileys', keywords: ['cry', 'sob', 'sad', 'dramatic'] },
+  { char: '😤', name: 'triumph', category: 'smileys', keywords: ['huff', 'determined', 'frustrated'] },
+  { char: '😡', name: 'angry face', category: 'smileys', keywords: ['angry', 'mad', 'rage'] },
+  { char: '🤯', name: 'mind blown', category: 'smileys', keywords: ['shock', 'wow', 'crazy', 'mindblown'] },
+  { char: '🫡', name: 'saluting face', category: 'smileys', keywords: ['salute', 'yes', 'sir', 'respect'] },
+  { char: '🫠', name: 'melting face', category: 'smileys', keywords: ['melt', 'hot', 'embarrassed'] },
+  { char: '🙄', name: 'eye roll', category: 'smileys', keywords: ['whatever', 'sigh', 'annoyed'] },
+  { char: '😇', name: 'angel', category: 'smileys', keywords: ['innocent', 'halo', 'good'] },
+  { char: '😬', name: 'grimace', category: 'smileys', keywords: ['oops', 'yikes', 'awkward'] },
+  { char: '🤝', name: 'handshake', category: 'smileys', keywords: ['deal', 'agree', 'team', 'meeting'] },
+
+  // Gestures
+  { char: '👍', name: 'thumbs up', category: 'gestures', keywords: ['ok', 'yes', 'good', 'great', 'like'] },
+  { char: '👎', name: 'thumbs down', category: 'gestures', keywords: ['no', 'bad', 'dislike'] },
+  { char: '👏', name: 'clapping hands', category: 'gestures', keywords: ['clap', 'bravo', 'congrats', 'applause'] },
+  { char: '🙏', name: 'folded hands', category: 'gestures', keywords: ['please', 'thanks', 'thank', 'pray', 'namaste'] },
+  { char: '🙌', name: 'raised hands', category: 'gestures', keywords: ['yay', 'celebrate', 'hooray'] },
+  { char: '👌', name: 'ok hand', category: 'gestures', keywords: ['ok', 'perfect', 'nice'] },
+  { char: '✌️', name: 'victory hand', category: 'gestures', keywords: ['peace', 'win', 'two'] },
+  { char: '🤞', name: 'crossed fingers', category: 'gestures', keywords: ['luck', 'hope', 'wish'] },
+  { char: '🫶', name: 'heart hands', category: 'gestures', keywords: ['love', 'support', 'thanks'] },
+  { char: '👋', name: 'waving hand', category: 'gestures', keywords: ['hi', 'hello', 'hey', 'bye'] },
+  { char: '💪', name: 'flexed biceps', category: 'gestures', keywords: ['strong', 'gym', 'power', 'work'] },
+  { char: '☝️', name: 'index up', category: 'gestures', keywords: ['one', 'point', 'note'] },
+  { char: '👉', name: 'pointing right', category: 'gestures', keywords: ['next', 'this', 'right'] },
+  { char: '👈', name: 'pointing left', category: 'gestures', keywords: ['back', 'left'] },
+  { char: '🤙', name: 'call me hand', category: 'gestures', keywords: ['call', 'chill', 'hang'] },
+  { char: '✍️', name: 'writing hand', category: 'gestures', keywords: ['write', 'note', 'draft'] },
+  { char: '👀', name: 'eyes', category: 'gestures', keywords: ['look', 'see', 'watch', 'curious'] },
+  { char: '🧠', name: 'brain', category: 'gestures', keywords: ['smart', 'idea', 'think', 'ai'] },
+  { char: '🫂', name: 'hug', category: 'gestures', keywords: ['hug', 'comfort', 'care'] },
+  { char: '🤦', name: 'facepalm', category: 'gestures', keywords: ['oops', 'sigh', 'smh'] },
+
+  // Hearts & Symbols
+  { char: '❤️', name: 'red heart', category: 'hearts', keywords: ['love', 'heart', 'miss'] },
+  { char: '🧡', name: 'orange heart', category: 'hearts', keywords: ['love', 'orange'] },
+  { char: '💛', name: 'yellow heart', category: 'hearts', keywords: ['love', 'yellow', 'friendship'] },
+  { char: '💚', name: 'green heart', category: 'hearts', keywords: ['love', 'green'] },
+  { char: '💙', name: 'blue heart', category: 'hearts', keywords: ['love', 'blue'] },
+  { char: '💜', name: 'purple heart', category: 'hearts', keywords: ['love', 'purple'] },
+  { char: '🖤', name: 'black heart', category: 'hearts', keywords: ['love', 'dark', 'black'] },
+  { char: '🤍', name: 'white heart', category: 'hearts', keywords: ['love', 'pure', 'white'] },
+  { char: '💖', name: 'sparkling heart', category: 'hearts', keywords: ['love', 'sparkle'] },
+  { char: '💔', name: 'broken heart', category: 'hearts', keywords: ['sad', 'breakup'] },
+  { char: '💯', name: 'hundred', category: 'hearts', keywords: ['100', 'perfect', 'true', 'real'] },
+  { char: '✅', name: 'check mark', category: 'hearts', keywords: ['done', 'yes', 'verified', 'ok', 'fixed'] },
+  { char: '❌', name: 'cross mark', category: 'hearts', keywords: ['no', 'wrong', 'cancel', 'error'] },
+  { char: '⚠️', name: 'warning', category: 'hearts', keywords: ['alert', 'warning', 'caution'] },
+  { char: '❓', name: 'question', category: 'hearts', keywords: ['question', 'why', 'what'] },
+  { char: '❗', name: 'exclamation', category: 'hearts', keywords: ['important', 'alert', 'urgent'] },
+  { char: '🔥', name: 'fire', category: 'hearts', keywords: ['fire', 'hot', 'lit', 'awesome'] },
+  { char: '✨', name: 'sparkles', category: 'hearts', keywords: ['sparkle', 'magic', 'ai', 'clean', 'new'] },
+  { char: '⚡', name: 'lightning', category: 'hearts', keywords: ['fast', 'power', 'energy', 'speed'] },
+  { char: '🎉', name: 'party popper', category: 'hearts', keywords: ['party', 'congrats', 'celebrate', 'win'] },
+
+  // Animals & Nature
+  { char: '🐶', name: 'dog', category: 'animals', keywords: ['dog', 'puppy', 'pet'] },
+  { char: '🐱', name: 'cat', category: 'animals', keywords: ['cat', 'kitty', 'pet'] },
+  { char: '🐼', name: 'panda', category: 'animals', keywords: ['panda', 'cute'] },
+  { char: '🦊', name: 'fox', category: 'animals', keywords: ['fox', 'clever'] },
+  { char: '🦁', name: 'lion', category: 'animals', keywords: ['lion', 'king', 'brave'] },
+  { char: '🦋', name: 'butterfly', category: 'animals', keywords: ['butterfly', 'pretty'] },
+  { char: '🌸', name: 'sakura blossom', category: 'animals', keywords: ['flower', 'sakura', 'spring', 'pink'] },
+  { char: '🌹', name: 'rose', category: 'animals', keywords: ['rose', 'flower', 'love'] },
+  { char: '🌿', name: 'herb leaf', category: 'animals', keywords: ['leaf', 'green', 'plant', 'nature'] },
+  { char: '🌴', name: 'palm tree', category: 'animals', keywords: ['beach', 'vacation', 'summer'] },
+  { char: '☀️', name: 'sun', category: 'animals', keywords: ['sun', 'morning', 'sunny', 'day'] },
+  { char: '🌙', name: 'crescent moon', category: 'animals', keywords: ['moon', 'night', 'sleep'] },
+  { char: '⭐', name: 'star', category: 'animals', keywords: ['star', 'best', 'favorite'] },
+  { char: '🌟', name: 'glowing star', category: 'animals', keywords: ['star', 'shine', 'amazing'] },
+  { char: '🌈', name: 'rainbow', category: 'animals', keywords: ['rainbow', 'color', 'pride'] },
+  { char: '🌧️', name: 'rain cloud', category: 'animals', keywords: ['rain', 'weather'] },
+  { char: '❄️', name: 'snowflake', category: 'animals', keywords: ['snow', 'cold', 'winter'] },
+  { char: '🌊', name: 'wave', category: 'animals', keywords: ['ocean', 'sea', 'wave'] },
+  { char: '🍀', name: 'four leaf clover', category: 'animals', keywords: ['luck', 'lucky'] },
+  { char: '🌵', name: 'cactus', category: 'animals', keywords: ['desert', 'plant'] },
+
+  // Food & Drink
+  { char: '☕', name: 'coffee', category: 'food', keywords: ['coffee', 'morning', 'cafe', 'tea'] },
+  { char: '🍵', name: 'matcha tea', category: 'food', keywords: ['tea', 'matcha', 'green'] },
+  { char: '🍕', name: 'pizza', category: 'food', keywords: ['pizza', 'food', 'dinner'] },
+  { char: '🍔', name: 'burger', category: 'food', keywords: ['burger', 'food', 'lunch'] },
+  { char: '🍟', name: 'fries', category: 'food', keywords: ['fries', 'snack'] },
+  { char: '🍜', name: 'ramen', category: 'food', keywords: ['ramen', 'noodles', 'soup'] },
+  { char: '🍣', name: 'sushi', category: 'food', keywords: ['sushi', 'japanese'] },
+  { char: '🌮', name: 'taco', category: 'food', keywords: ['taco', 'mexican'] },
+  { char: '🥗', name: 'salad', category: 'food', keywords: ['healthy', 'salad'] },
+  { char: '🍰', name: 'cake', category: 'food', keywords: ['cake', 'birthday', 'sweet', 'dessert'] },
+  { char: '🍩', name: 'donut', category: 'food', keywords: ['donut', 'sweet'] },
+  { char: '🍫', name: 'chocolate', category: 'food', keywords: ['chocolate', 'candy'] },
+  { char: '🍎', name: 'apple', category: 'food', keywords: ['apple', 'fruit'] },
+  { char: '🍓', name: 'strawberry', category: 'food', keywords: ['berry', 'fruit'] },
+  { char: '🥑', name: 'avocado', category: 'food', keywords: ['avocado', 'toast'] },
+  { char: '💧', name: 'water', category: 'food', keywords: ['water', 'hydrate'] },
+  { char: '🥤', name: 'drink', category: 'food', keywords: ['drink', 'soda', 'juice'] },
+  { char: '🍿', name: 'popcorn', category: 'food', keywords: ['movie', 'popcorn'] },
+  { char: '🍪', name: 'cookie', category: 'food', keywords: ['cookie', 'snack'] },
+  { char: '🥐', name: 'croissant', category: 'food', keywords: ['breakfast', 'bakery'] },
+
+  // Travel & Activities
+  { char: '🚀', name: 'rocket', category: 'travel', keywords: ['rocket', 'launch', 'fast', 'ship'] },
+  { char: '✈️', name: 'airplane', category: 'travel', keywords: ['flight', 'travel', 'trip'] },
+  { char: '🚗', name: 'car', category: 'travel', keywords: ['car', 'drive', 'omw'] },
+  { char: '🚆', name: 'train', category: 'travel', keywords: ['train', 'commute'] },
+  { char: '🏠', name: 'home', category: 'travel', keywords: ['home', 'house'] },
+  { char: '🏢', name: 'office', category: 'travel', keywords: ['office', 'work', 'building'] },
+  { char: '🌍', name: 'earth', category: 'travel', keywords: ['world', 'earth', 'global'] },
+  { char: '📍', name: 'location pin', category: 'travel', keywords: ['location', 'where', 'map', 'address'] },
+  { char: '⏰', name: 'alarm clock', category: 'travel', keywords: ['time', 'late', 'morning', 'reminder'] },
+  { char: '📅', name: 'calendar', category: 'travel', keywords: ['date', 'meeting', 'schedule', 'tomorrow'] },
+  { char: '🏆', name: 'trophy', category: 'travel', keywords: ['win', 'award', 'champion', 'goal'] },
+  { char: '🎯', name: 'bullseye', category: 'travel', keywords: ['goal', 'target', 'focus', 'accurate'] },
+  { char: '🎮', name: 'game controller', category: 'travel', keywords: ['game', 'gaming', 'play'] },
+  { char: '🎵', name: 'music note', category: 'travel', keywords: ['music', 'song', 'audio'] },
+  { char: '🎬', name: 'clapper board', category: 'travel', keywords: ['movie', 'film', 'video'] },
+  { char: '⚽', name: 'soccer', category: 'travel', keywords: ['football', 'soccer', 'sport'] },
+  { char: '🏀', name: 'basketball', category: 'travel', keywords: ['basketball', 'sport'] },
+  { char: '🏃', name: 'running', category: 'travel', keywords: ['run', 'omw', 'hurry', 'fitness'] },
+  { char: '🏕️', name: 'camping', category: 'travel', keywords: ['camp', 'outdoors'] },
+  { char: '🏖️', name: 'beach', category: 'travel', keywords: ['beach', 'vacation'] },
+
+  // Objects & Tech
+  { char: '⌨️', name: 'keyboard', category: 'objects', keywords: ['keyboard', 'type', 'typewriter', 'mechanical'] },
+  { char: '📱', name: 'smartphone', category: 'objects', keywords: ['phone', 'mobile', 'android', 'app'] },
+  { char: '💻', name: 'laptop', category: 'objects', keywords: ['laptop', 'computer', 'code', 'work'] },
+  { char: '🎙️', name: 'microphone', category: 'objects', keywords: ['mic', 'voice', 'speak', 'dictate'] },
+  { char: '🔊', name: 'speaker', category: 'objects', keywords: ['sound', 'volume', 'audio'] },
+  { char: '💡', name: 'light bulb', category: 'objects', keywords: ['idea', 'tip', 'smart', 'bright'] },
+  { char: '📝', name: 'memo', category: 'objects', keywords: ['note', 'write', 'text', 'list'] },
+  { char: '📌', name: 'pushpin', category: 'objects', keywords: ['pin', 'clipboard', 'save'] },
+  { char: '📎', name: 'paperclip', category: 'objects', keywords: ['attach', 'file', 'email'] },
+  { char: '🔒', name: 'lock', category: 'objects', keywords: ['lock', 'private', 'security', 'password'] },
+  { char: '🔑', name: 'key', category: 'objects', keywords: ['key', 'password', 'access'] },
+  { char: '💰', name: 'money bag', category: 'objects', keywords: ['money', 'cash', 'pay', 'price'] },
+  { char: '🎁', name: 'gift', category: 'objects', keywords: ['gift', 'present', 'birthday'] },
+  { char: '🎨', name: 'palette', category: 'objects', keywords: ['theme', 'color', 'design', 'art'] },
+  { char: '⚙️', name: 'gear', category: 'objects', keywords: ['settings', 'config', 'gear'] },
+  { char: '🔍', name: 'magnifying glass', category: 'objects', keywords: ['search', 'find', 'look'] },
+  { char: '📧', name: 'email', category: 'objects', keywords: ['email', 'mail', 'message'] },
+  { char: '📞', name: 'telephone', category: 'objects', keywords: ['call', 'phone', 'ring'] },
+  { char: '💎', name: 'gem', category: 'objects', keywords: ['gem', 'pro', 'premium', 'diamond'] },
+  { char: '🛠️', name: 'tools', category: 'objects', keywords: ['fix', 'build', 'settings', 'tool'] },
+];
+
 export const KAOMOJI_LIST: string[] = [
   '¯\\_(ツ)_/¯', '(づ｡◕‿‿◕｡)づ', '(╯°□°）╯︵ ┻━┻', '(◕‿◕)', 'ʕ•ᴥ•ʔ',
   '(¬‿¬)', '(ಥ﹏ಥ)', '٩(◕‿◕｡)۶', '(ง •̀_•́)ง', '♥‿♥',
