@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,32 +112,39 @@ fun MechanicalKeycap(
     }
     val borderColor = if (activeState) theme.accentFace else theme.keyBorder
 
-    val cornerRadius = 9.dp
+    val latestOnPressStart by rememberUpdatedState(onPressStart)
+    val latestOnTrigger by rememberUpdatedState(onTrigger)
+    val latestOnRepeatStart by rememberUpdatedState(onLongPressRepeatStart)
+    val latestOnRepeatEnd by rememberUpdatedState(onLongPressRepeatEnd)
+    val latestAlternates by rememberUpdatedState(alternates)
+
+    val cornerRadius = theme.cornerRadiusDp.dp
 
     Box(
         modifier = modifier
             .height(keyHeight + 4.dp)
-            .pointerInput(alternates, onLongPressRepeatStart != null) {
+            .pointerInput(label, onLongPressRepeatStart != null) {
                 awaitPointerEventScope {
-                    val altMenuWidthPx = with(density) { (alternates.size * 38).dp.toPx() }
                     while (true) {
                         val event = awaitPointerEvent()
+                        val altList = latestAlternates
+                        val altMenuWidthPx = with(density) { (altList.size * 38).dp.toPx() }
                         when (event.type) {
                             PointerEventType.Press -> {
                                 isPressed = true
                                 longPressTriggered = false
                                 selectedAltIndex = 0
-                                onPressStart()
+                                latestOnPressStart()
 
                                 longPressJob?.cancel()
-                                if (onLongPressRepeatStart != null) {
+                                if (latestOnRepeatStart != null) {
                                     longPressJob = scope.launch {
                                         delay(380L)
                                         longPressTriggered = true
                                         repeatActive = true
-                                        onLongPressRepeatStart()
+                                        latestOnRepeatStart?.invoke()
                                     }
-                                } else if (alternates.isNotEmpty()) {
+                                } else if (altList.isNotEmpty()) {
                                     longPressJob = scope.launch {
                                         delay(380L)
                                         longPressTriggered = true
@@ -146,11 +154,11 @@ fun MechanicalKeycap(
                             }
 
                             PointerEventType.Move -> {
-                                if (showAltMenu && alternates.isNotEmpty()) {
+                                if (showAltMenu && altList.isNotEmpty()) {
                                     val x = event.changes.firstOrNull()?.position?.x ?: 0f
                                     val normalized = ((x + altMenuWidthPx / 2f) / altMenuWidthPx).coerceIn(0f, 0.999f)
-                                    selectedAltIndex = (normalized * alternates.size).toInt()
-                                        .coerceIn(0, alternates.lastIndex)
+                                    selectedAltIndex = (normalized * altList.size).toInt()
+                                        .coerceIn(0, altList.lastIndex)
                                 }
                             }
 
@@ -160,13 +168,13 @@ fun MechanicalKeycap(
                                 isPressed = false
                                 if (repeatActive) {
                                     repeatActive = false
-                                    onLongPressRepeatEnd?.invoke()
-                                } else if (showAltMenu && alternates.isNotEmpty()) {
-                                    val picked = alternates[selectedAltIndex]
+                                    latestOnRepeatEnd?.invoke()
+                                } else if (showAltMenu && altList.isNotEmpty()) {
+                                    val picked = altList[selectedAltIndex]
                                     showAltMenu = false
-                                    onTrigger(picked)
+                                    latestOnTrigger(picked)
                                 } else if (!longPressTriggered) {
-                                    onTrigger(null)
+                                    latestOnTrigger(null)
                                 }
                             }
 

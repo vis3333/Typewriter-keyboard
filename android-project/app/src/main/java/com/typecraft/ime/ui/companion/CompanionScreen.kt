@@ -201,8 +201,8 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
             // Themes
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Keycap Theme", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = muted)
-                KeyboardThemes.all.forEach { theme ->
-                    val active = settings.themeId == theme.id
+                KeyboardThemes.all.take(12).forEach { theme ->
+                    val active = settings.skinId == theme.id
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -213,7 +213,7 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
                                 color = if (active) crimson else hairline,
                                 shape = RoundedCornerShape(12.dp),
                             )
-                            .clickable { viewModel.setTheme(theme.id) }
+                            .clickable { viewModel.setSkinId(theme.id) }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,

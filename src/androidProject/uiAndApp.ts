@@ -193,6 +193,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -283,32 +284,39 @@ fun MechanicalKeycap(
     }
     val borderColor = if (activeState) theme.accentFace else theme.keyBorder
 
-    val cornerRadius = 9.dp
+    val latestOnPressStart by rememberUpdatedState(onPressStart)
+    val latestOnTrigger by rememberUpdatedState(onTrigger)
+    val latestOnRepeatStart by rememberUpdatedState(onLongPressRepeatStart)
+    val latestOnRepeatEnd by rememberUpdatedState(onLongPressRepeatEnd)
+    val latestAlternates by rememberUpdatedState(alternates)
+
+    val cornerRadius = theme.cornerRadiusDp.dp
 
     Box(
         modifier = modifier
             .height(keyHeight + 4.dp)
-            .pointerInput(alternates, onLongPressRepeatStart != null) {
+            .pointerInput(label, onLongPressRepeatStart != null) {
                 awaitPointerEventScope {
-                    val altMenuWidthPx = with(density) { (alternates.size * 38).dp.toPx() }
                     while (true) {
                         val event = awaitPointerEvent()
+                        val altList = latestAlternates
+                        val altMenuWidthPx = with(density) { (altList.size * 38).dp.toPx() }
                         when (event.type) {
                             PointerEventType.Press -> {
                                 isPressed = true
                                 longPressTriggered = false
                                 selectedAltIndex = 0
-                                onPressStart()
+                                latestOnPressStart()
 
                                 longPressJob?.cancel()
-                                if (onLongPressRepeatStart != null) {
+                                if (latestOnRepeatStart != null) {
                                     longPressJob = scope.launch {
                                         delay(380L)
                                         longPressTriggered = true
                                         repeatActive = true
-                                        onLongPressRepeatStart()
+                                        latestOnRepeatStart?.invoke()
                                     }
-                                } else if (alternates.isNotEmpty()) {
+                                } else if (altList.isNotEmpty()) {
                                     longPressJob = scope.launch {
                                         delay(380L)
                                         longPressTriggered = true
@@ -318,11 +326,11 @@ fun MechanicalKeycap(
                             }
 
                             PointerEventType.Move -> {
-                                if (showAltMenu && alternates.isNotEmpty()) {
+                                if (showAltMenu && altList.isNotEmpty()) {
                                     val x = event.changes.firstOrNull()?.position?.x ?: 0f
                                     val normalized = ((x + altMenuWidthPx / 2f) / altMenuWidthPx).coerceIn(0f, 0.999f)
-                                    selectedAltIndex = (normalized * alternates.size).toInt()
-                                        .coerceIn(0, alternates.lastIndex)
+                                    selectedAltIndex = (normalized * altList.size).toInt()
+                                        .coerceIn(0, altList.lastIndex)
                                 }
                             }
 
@@ -332,13 +340,13 @@ fun MechanicalKeycap(
                                 isPressed = false
                                 if (repeatActive) {
                                     repeatActive = false
-                                    onLongPressRepeatEnd?.invoke()
-                                } else if (showAltMenu && alternates.isNotEmpty()) {
-                                    val picked = alternates[selectedAltIndex]
+                                    latestOnRepeatEnd?.invoke()
+                                } else if (showAltMenu && altList.isNotEmpty()) {
+                                    val picked = altList[selectedAltIndex]
                                     showAltMenu = false
-                                    onTrigger(picked)
+                                    latestOnTrigger(picked)
                                 } else if (!longPressTriggered) {
-                                    onTrigger(null)
+                                    latestOnTrigger(null)
                                 }
                             }
 
@@ -506,6 +514,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -570,11 +579,11 @@ fun TypeCraftKeyboardView(
     onSpaceTap: () -> Unit,
     onCursorScrub: (Int) -> Unit,
     onEnterPress: () -> Unit,
-    onSelectTheme: (ThemeId) -> Unit,
+    onSelectTheme: (String) -> Unit,
     onToggleMute: () -> Unit,
     onClearClipboard: () -> Unit,
 ) {
-    val theme = KeyboardThemes.forId(settings.themeId)
+    val theme = KeyboardThemes.forSkinId(settings.skinId)
     val keyHeight = settings.keyHeightDp.dp
     var layout by remember { mutableStateOf(KeyboardLayout.QWERTY) }
     var drawer by remember { mutableStateOf(ToolbarDrawer.NONE) }
@@ -650,20 +659,19 @@ fun TypeCraftKeyboardView(
 
         HorizontalDivider(color = theme.deckBorder, thickness = 1.dp)
 
-        // Expandable Theme Switcher
+        // Expandable 54-Skin Horizontal Switcher
         if (drawer == ToolbarDrawer.THEMES) {
-            Row(
+            LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(theme.toolbarBg)
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                KeyboardThemes.all.forEach { option ->
-                    val selected = option.id == settings.themeId
+                items(KeyboardThemes.all, key = { it.id }) { option ->
+                    val selected = option.id == settings.skinId
                     Row(
                         modifier = Modifier
-                            .weight(1f)
                             .clip(RoundedCornerShape(8.dp))
                             .background(option.deckBg)
                             .border(
@@ -675,12 +683,12 @@ fun TypeCraftKeyboardView(
                                 onSelectTheme(option.id)
                                 onKeyFeedback(KeyAudioKind.LETTER)
                             }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = option.name.removePrefix("1950s ").split(" ").first(),
+                            text = option.name,
                             color = option.toolbarText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -777,6 +785,28 @@ fun TypeCraftKeyboardView(
                 .padding(horizontal = 5.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+        // Dedicated Number Row (1-0) on QWERTY layout
+        if (layout == KeyboardLayout.QWERTY) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0").forEach { num ->
+                    androidx.compose.runtime.key("num-\$num") {
+                        MechanicalKeycap(
+                            label = num,
+                            theme = theme,
+                            keyHeight = (keyHeight * 0.78f).coerceAtLeast(34.dp),
+                            showPopup = settings.showKeyPopup,
+                            modifier = Modifier.weight(1f),
+                            onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
+                            onTrigger = { override -> onCommitText(override ?: num) },
+                        )
+                    }
+                }
+            }
+        }
+
             // Row 1
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -787,16 +817,18 @@ fun TypeCraftKeyboardView(
                     val alts = KeyboardLayouts.accentAlternates[raw].orEmpty().map {
                         if (shiftMode != ShiftMode.NORMAL) it.uppercase() else it
                     }
-                    MechanicalKeycap(
-                        label = display,
-                        theme = theme,
-                        keyHeight = keyHeight,
-                        alternates = alts,
-                        showPopup = settings.showKeyPopup,
-                        modifier = Modifier.weight(1f),
-                        onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
-                        onTrigger = { override -> onCommitText(override ?: display) },
-                    )
+                    androidx.compose.runtime.key("\$layout-r1-\$raw") {
+                        MechanicalKeycap(
+                            label = display,
+                            theme = theme,
+                            keyHeight = keyHeight,
+                            alternates = alts,
+                            showPopup = settings.showKeyPopup,
+                            modifier = Modifier.weight(1f),
+                            onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
+                            onTrigger = { override -> onCommitText(override ?: display) },
+                        )
+                    }
                 }
             }
 
@@ -1159,6 +1191,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setTheme(themeId: ThemeId) = viewModelScope.launch { prefsRepo.setTheme(themeId) }
+    fun setSkinId(skinId: String) = viewModelScope.launch { prefsRepo.setSkinId(skinId) }
     fun setSoundProfile(profile: SoundProfile) = viewModelScope.launch { prefsRepo.setSoundProfile(profile) }
     fun setSoundEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setSoundEnabled(enabled) }
     fun setVolume(volume: Float) = viewModelScope.launch { prefsRepo.setVolume(volume) }
@@ -1377,8 +1410,8 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
             // Themes
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Keycap Theme", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = muted)
-                KeyboardThemes.all.forEach { theme ->
-                    val active = settings.themeId == theme.id
+                KeyboardThemes.all.take(12).forEach { theme ->
+                    val active = settings.skinId == theme.id
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1389,7 +1422,7 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
                                 color = if (active) crimson else hairline,
                                 shape = RoundedCornerShape(12.dp),
                             )
-                            .clickable { viewModel.setTheme(theme.id) }
+                            .clickable { viewModel.setSkinId(theme.id) }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,

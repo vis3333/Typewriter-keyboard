@@ -1,11 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Check, Download, RotateCcw, Volume2 } from 'lucide-react';
+import { Check, Copy, Download, Mic, Plus, RotateCcw, Volume2, X } from 'lucide-react';
 import {
+  BUILTIN_SKINS,
   ENTER_ACTION_OPTIONS,
   EnterActionType,
-  KEYBOARD_THEMES,
-  KeyboardThemeId,
-  THEME_ORDER,
+  KeyMotionEffect,
+  KeyboardLayoutVariant,
+  KeyboardThemeSpec,
+  KeysCafeEffect,
+  LAYOUT_OPTIONS,
+  PRACTICE_SENTENCES,
 } from './data/keyboardData';
 import {
   SWITCH_PROFILES,
@@ -13,51 +17,145 @@ import {
   generateAndroidRawWavAssets,
   soundEngine,
 } from './engine/mechanicalAudio';
+import {
+  DictationTone,
+  SecondaryLanguage,
+  cleanDictatedTranscript,
+  getActiveWordToken,
+} from './engine/textIntelligence';
 import { TypeCraftKeyboard } from './components/TypeCraftKeyboard';
+import { ThemeStudio } from './components/ThemeStudio';
 import { SetupWizardPreview } from './components/SetupWizardPreview';
 import { SourceCodeExplorer } from './components/SourceCodeExplorer';
 import { ALL_ANDROID_FILES } from './androidProject';
 import { buildZipBlob } from './utils/zipBuilder';
 
 const INITIAL_SAMPLE =
-  'TypeCraft brings crisp mechanical key travel and vintage typewriter acoustics to Android.\n\nTry holding "e" for accents, dragging across the spacebar to scrub the cursor, or double-tapping space for a period.';
+  'TypeCraft brings mechanical key travel, 54+ skins, and QuillFlow dictation to Android.\n\nTry the number row 1234567890, type "teh" + Space to test autocorrect, or glide across letters to swipe-type.';
+
+const CUSTOM_THEMES_STORAGE_KEY = 'typecraft_custom_themes_v1';
+const PERSONAL_DICT_STORAGE_KEY = 'typecraft_personal_dict_v1';
+
+const BILINGUAL_OPTIONS: Array<{ id: SecondaryLanguage; label: string }> = [
+  { id: 'none', label: 'Off' },
+  { id: 'es', label: 'Spanish' },
+  { id: 'fr', label: 'French' },
+  { id: 'de', label: 'German' },
+  { id: 'pt', label: 'Portuguese' },
+];
+
+const TONE_OPTIONS: Array<{ id: DictationTone; label: string }> = [
+  { id: 'natural', label: 'Natural' },
+  { id: 'casual', label: 'Casual' },
+  { id: 'professional', label: 'Professional' },
+  { id: 'concise', label: 'Concise' },
+];
+
+interface EditorState {
+  text: string;
+  start: number;
+  end: number;
+}
 
 export default function App() {
-  // Persisted Studio Preferences (mirroring DataStore Preferences)
-  const [themeId, setThemeId] = useState<KeyboardThemeId>('olivetti');
+  // Custom themes saved locally
+  const [customThemes, setCustomThemes] = useState<KeyboardThemeSpec[]>(() => {
+    try {
+      const raw = localStorage.getItem(CUSTOM_THEMES_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as KeyboardThemeSpec[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [personalDictionary, setPersonalDictionary] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(PERSONAL_DICT_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : ['TypeCraft', 'QuillFlow', 'KeysCafe'];
+    } catch {
+      return ['TypeCraft', 'QuillFlow', 'KeysCafe'];
+    }
+  });
+  const [newDictWord, setNewDictWord] = useState('');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_THEMES_STORAGE_KEY, JSON.stringify(customThemes));
+    } catch {
+      // ignore quota errors
+    }
+  }, [customThemes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PERSONAL_DICT_STORAGE_KEY, JSON.stringify(personalDictionary));
+    } catch {
+      // ignore quota errors
+    }
+  }, [personalDictionary]);
+
+  const allSkins = useMemo(() => [...customThemes, ...BUILTIN_SKINS], [customThemes]);
+
+  // Core Preferences
+  const [themeId, setThemeId] = useState<string>('olivetti');
   const [soundProfile, setSoundProfile] = useState<SwitchProfileId>('remington');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [volume, setVolume] = useState(0.85);
   const [hapticEnabled, setHapticEnabled] = useState(true);
   const [hapticStrength, setHapticStrength] = useState(0.75);
-  const [keyHeightPx, setKeyHeightPx] = useState(52);
+  const [keyHeightPx, setKeyHeightPx] = useState(50);
   const [showKeyPopup, setShowKeyPopup] = useState(true);
+  const [showNumberRow, setShowNumberRow] = useState(true);
+  const [showSuggestions, setShowSuggestions] = useState(true);
+  const [autoCorrect, setAutoCorrect] = useState(true);
   const [autoCapitalize, setAutoCapitalize] = useState(true);
   const [doubleSpacePeriod, setDoubleSpacePeriod] = useState(true);
   const [enterAction, setEnterAction] = useState<EnterActionType>('newline');
 
-  // Playground Editor State
-  const [text, setText] = useState(INITIAL_SAMPLE);
-  const [cursorStart, setCursorStart] = useState(INITIAL_SAMPLE.length);
-  const [cursorEnd, setCursorEnd] = useState(INITIAL_SAMPLE.length);
+  // Keys Cafe & QuillFlow Pro Preferences
+  const [effectOverride, setEffectOverride] = useState<KeysCafeEffect | 'theme'>('theme');
+  const [motionOverride, setMotionOverride] = useState<KeyMotionEffect | 'theme'>('theme');
+  const [swipeTypingEnabled, setSwipeTypingEnabled] = useState(true);
+  const [swipeTrailWidth, setSwipeTrailWidth] = useState(5);
+  const [swipeTrailColor, setSwipeTrailColor] = useState('#B92B27');
+  const [layoutVariant, setLayoutVariant] = useState<KeyboardLayoutVariant>('qwerty');
+  const [secondaryLang, setSecondaryLang] = useState<SecondaryLanguage>('none');
+  const [dictationTone, setDictationTone] = useState<DictationTone>('natural');
+  const [whisperMode, setWhisperMode] = useState(false);
+  const [floatingBubble, setFloatingBubble] = useState(false);
+  const [highContrast, setHighContrast] = useState(false);
+
+  // Atomic Playground Editor State (prevents cursor/text desync on rapid typing, numbers, or backspace)
+  const [editor, setEditor] = useState<EditorState>({
+    text: INITIAL_SAMPLE,
+    start: INITIAL_SAMPLE.length,
+    end: INITIAL_SAMPLE.length,
+  });
   const [clipboardHistory, setClipboardHistory] = useState<string[]>([
-    'TypeCraft IME · Kotlin + Jetpack Compose',
+    'TypeCraft IME · 54+ Skins + Theme Studio',
     'Min SDK 26 · Target SDK 35',
   ]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [copiedPaper, setCopiedPaper] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [wpm, setWpm] = useState(0);
+  const [totalKeystrokes, setTotalKeystrokes] = useState(0);
+  const [typoCounts, setTypoCounts] = useState<Record<string, number>>({});
+  const [practiceIdx, setPracticeIdx] = useState(0);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const keystrokeTimesRef = useRef<number[]>([]);
   const toastTimerRef = useRef<number | null>(null);
 
+  const activeTheme = useMemo(
+    () => allSkins.find((s) => s.id === themeId) ?? BUILTIN_SKINS[0],
+    [allSkins, themeId],
+  );
+  const activeSwitch = SWITCH_PROFILES.find((s) => s.id === soundProfile) ?? SWITCH_PROFILES[0];
+
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 2200);
   }, []);
 
@@ -67,16 +165,15 @@ export default function App() {
     };
   }, []);
 
-  // Sync programmatic cursor updates to the textarea
   useEffect(() => {
     const el = textareaRef.current;
-    if (!el) return;
-    if (document.activeElement === el) {
-      el.setSelectionRange(cursorStart, cursorEnd);
+    if (el && document.activeElement === el) {
+      el.setSelectionRange(editor.start, editor.end);
     }
-  }, [text, cursorStart, cursorEnd]);
+  }, [editor]);
 
   const recordKeystrokes = useCallback((count: number) => {
+    setTotalKeystrokes((n) => n + count);
     const now = performance.now();
     for (let i = 0; i < Math.min(count, 4); i++) {
       keystrokeTimesRef.current.push(now);
@@ -93,60 +190,69 @@ export default function App() {
   const syncSelectionFromEl = () => {
     const el = textareaRef.current;
     if (!el) return;
-    setCursorStart(el.selectionStart ?? text.length);
-    setCursorEnd(el.selectionEnd ?? text.length);
+    setEditor((prev) => ({
+      ...prev,
+      start: el.selectionStart ?? prev.text.length,
+      end: el.selectionEnd ?? prev.text.length,
+    }));
   };
 
   const handleCommitText = useCallback(
     (snippet: string) => {
-      setText((prev) => {
-        const s = Math.max(0, Math.min(prev.length, cursorStart));
-        const e = Math.max(s, Math.min(prev.length, cursorEnd));
-        return prev.slice(0, s) + snippet + prev.slice(e);
+      setEditor((prev) => {
+        const s = Math.max(0, Math.min(prev.text.length, prev.start));
+        const e = Math.max(s, Math.min(prev.text.length, prev.end));
+        const nextText = prev.text.slice(0, s) + snippet + prev.text.slice(e);
+        const nextPos = s + snippet.length;
+        return { text: nextText, start: nextPos, end: nextPos };
       });
-      const nextPos = Math.max(0, cursorStart) + snippet.length;
-      setCursorStart(nextPos);
-      setCursorEnd(nextPos);
       recordKeystrokes(snippet.length);
     },
-    [cursorStart, cursorEnd, recordKeystrokes],
+    [recordKeystrokes],
+  );
+
+  const handleReplaceActiveWord = useCallback(
+    (replacement: string, appendSpace = true) => {
+      setEditor((prev) => {
+        const token = getActiveWordToken(prev.text, prev.start);
+        const suffix = appendSpace ? ' ' : '';
+        const nextText =
+          prev.text.slice(0, token.start) + replacement + suffix + prev.text.slice(token.end);
+        const nextPos = token.start + replacement.length + suffix.length;
+        return { text: nextText, start: nextPos, end: nextPos };
+      });
+      recordKeystrokes(replacement.length);
+    },
+    [recordKeystrokes],
   );
 
   const handleBackspace = useCallback(() => {
-    setText((prev) => {
-      const s = Math.max(0, Math.min(prev.length, cursorStart));
-      const e = Math.max(s, Math.min(prev.length, cursorEnd));
+    setEditor((prev) => {
+      const s = Math.max(0, Math.min(prev.text.length, prev.start));
+      const e = Math.max(s, Math.min(prev.text.length, prev.end));
       if (e > s) {
-        return prev.slice(0, s) + prev.slice(e);
+        return { text: prev.text.slice(0, s) + prev.text.slice(e), start: s, end: s };
       }
       if (s === 0) return prev;
-      return prev.slice(0, s - 1) + prev.slice(s);
+      return {
+        text: prev.text.slice(0, s - 1) + prev.text.slice(s),
+        start: s - 1,
+        end: s - 1,
+      };
     });
-    setCursorStart((prevStart) => {
-      if (cursorEnd > prevStart) return prevStart;
-      return Math.max(0, prevStart - 1);
-    });
-    setCursorEnd((prevEnd) => {
-      if (prevEnd > cursorStart) return cursorStart;
-      return Math.max(0, prevEnd - 1);
-    });
-  }, [cursorStart, cursorEnd]);
+  }, []);
 
-  const handleMoveCursor = useCallback(
-    (delta: number) => {
-      setCursorStart((prev) => {
-        const next = Math.max(0, Math.min(text.length, prev + delta));
-        setCursorEnd(next);
-        const el = textareaRef.current;
-        if (el) {
-          el.focus();
-          el.setSelectionRange(next, next);
-        }
-        return next;
-      });
-    },
-    [text.length],
-  );
+  const handleMoveCursor = useCallback((delta: number) => {
+    setEditor((prev) => {
+      const next = Math.max(0, Math.min(prev.text.length, prev.start + delta));
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(next, next);
+      }
+      return { ...prev, start: next, end: next };
+    });
+  }, []);
 
   const handleEnterAction = useCallback(() => {
     if (enterAction === 'newline') {
@@ -162,28 +268,48 @@ export default function App() {
     }
   }, [enterAction, handleCommitText, showToast]);
 
+  const handleTypoBackspaced = useCallback((ch: string) => {
+    setTypoCounts((prev) => ({ ...prev, [ch]: (prev[ch] ?? 0) + 1 }));
+  }, []);
+
   const shouldAutoCap = useMemo(() => {
-    const before = text.slice(0, cursorStart);
+    const before = editor.text.slice(0, editor.start);
     if (before.length === 0) return true;
     return /(?:^|\n|[.!?]\s+)$/.test(before);
-  }, [text, cursorStart]);
+  }, [editor.text, editor.start]);
 
   const handleCopyPaper = async () => {
-    const selected = text.slice(cursorStart, cursorEnd).trim();
-    const payload = selected || text.trim();
+    const selected = editor.text.slice(editor.start, editor.end).trim();
+    const payload = selected || editor.text.trim();
     if (!payload) return;
     try {
       await navigator.clipboard.writeText(payload);
     } catch {
-      // Fallback: still add to in-memory keyboard clipboard history
+      // Fallback: keep local history
     }
-    setClipboardHistory((prev) => {
-      const deduped = prev.filter((item) => item !== payload);
-      return [payload, ...deduped].slice(0, 10);
-    });
+    setClipboardHistory((prev) => [payload, ...prev.filter((i) => i !== payload)].slice(0, 10));
     setCopiedPaper(true);
     showToast('Saved to keyboard clipboard history');
     window.setTimeout(() => setCopiedPaper(false), 1600);
+  };
+
+  const handleSaveCustomTheme = (newTheme: KeyboardThemeSpec) => {
+    setCustomThemes((prev) => [newTheme, ...prev.filter((t) => t.id !== newTheme.id)]);
+  };
+
+  const handleDeleteCustomTheme = (id: string) => {
+    setCustomThemes((prev) => prev.filter((t) => t.id !== id));
+    if (themeId === id) setThemeId('olivetti');
+    showToast('Deleted custom theme');
+  };
+
+  const handleAddPersonalWord = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = newDictWord.trim();
+    if (!clean) return;
+    setPersonalDictionary((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    setNewDictWord('');
+    showToast(`Added "${clean}" to personal dictionary`);
   };
 
   const handleDownloadZip = useCallback(() => {
@@ -205,15 +331,37 @@ export default function App() {
         a.download = 'TypeCraftIME-Android-Project.zip';
         a.click();
         URL.revokeObjectURL(url);
-        showToast(`Exported ${textEntries.length} source files + ${wavEntries.length} WAV assets`);
+        showToast(`Exported ${textEntries.length} files + ${wavEntries.length} WAV assets`);
       } finally {
         setIsExporting(false);
       }
     }, 30);
   }, [showToast]);
 
-  const activeTheme = KEYBOARD_THEMES[themeId];
-  const activeSwitch = SWITCH_PROFILES.find((s) => s.id === soundProfile) ?? SWITCH_PROFILES[0];
+  const totalTypos = useMemo(
+    () => Object.values(typoCounts).reduce((sum, v) => sum + v, 0),
+    [typoCounts],
+  );
+  const accuracyPct = useMemo(() => {
+    if (totalKeystrokes === 0) return 100;
+    return Math.max(0, Math.min(100, Math.round(((totalKeystrokes - totalTypos) / totalKeystrokes) * 100)));
+  }, [totalKeystrokes, totalTypos]);
+  const topTypos = useMemo(
+    () =>
+      Object.entries(typoCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4),
+    [typoCounts],
+  );
+
+  const handleQuickDictateBubble = () => {
+    const sample = cleanDictatedTranscript(
+      'um hey just wanted to say that floating dictation bubble works across apps',
+      dictationTone,
+    );
+    handleCommitText((editor.start > 0 && !/[\s\n]/.test(editor.text[editor.start - 1]) ? ' ' : '') + sample + ' ');
+    showToast(`Floating Bubble (${dictationTone}) inserted cleaned text`);
+  };
 
   return (
     <div className="min-h-screen bg-[#F4F2EE] text-[#171717]">
@@ -233,7 +381,7 @@ export default function App() {
               Playground
             </a>
             <a href="#customize" className="transition-colors hover:text-[#171717] whitespace-nowrap shrink-0">
-              Customize
+              Theme Studio
             </a>
             <a href="#setup" className="transition-colors hover:text-[#171717] whitespace-nowrap shrink-0">
               Setup Guide
@@ -256,38 +404,52 @@ export default function App() {
       </header>
 
       <main id="top">
-        {/* Hero + Interactive Typewriter Playground (Single Focal Anchor) */}
-        <section id="playground" className="py-10 sm:py-14">
+        {/* Hero + Interactive Typewriter Playground */}
+        <section id="playground" className="py-10 sm:py-12">
           <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
             <div className="max-w-3xl">
               <p className="text-xs font-medium text-[#57534E]">
-                Native Android InputMethodService · Kotlin &amp; Jetpack Compose · Min SDK 26 / Target SDK 35
+                Native Android InputMethodService · {allSkins.length} skins · Glide typing · Smart dictation
               </p>
               <h1
-                className="mt-2.5 text-[clamp(2.25rem,4vw,3.5rem)] font-semibold leading-[1.08] tracking-tight text-[#171717]"
+                className="mt-2 text-[clamp(2.15rem,3.8vw,3.35rem)] font-semibold leading-[1.08] tracking-tight text-[#171717]"
                 style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
               >
                 Mechanical feel, forged for Android.
               </h1>
-              <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-[#57534E]">
-                A tactile custom IME with zero-latency SoundPool acoustics, VibrationEffect haptics,
-                3D keycap spring travel, and four vintage hardware themes. Test the live keyboard below or export the full Android Studio &amp; GitHub Actions project.
+              <p className="mt-2.5 max-w-2xl text-[15px] leading-relaxed text-[#57534E]">
+                Test tactile SoundPool acoustics, 54+ iOS, Material You, and Samsung Keys Cafe skins,
+                word suggestions &amp; auto-correction, glide typing trails, and smart voice dictation.
               </p>
             </div>
 
-            {/* Paper Playground + Live 3D Mechanical Keyboard */}
-            <div className="mt-8 mx-auto max-w-[920px]">
-              {/* Vintage Paper Sheet */}
-              <div className="paper-sheet relative overflow-hidden rounded-t-[22px] border border-b-0 border-[#171717]/12 px-5 pb-5 pt-4 sm:px-8 sm:pt-5">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#403A30]/12 pb-2.5">
-                  <div className="flex items-center gap-2 text-xs text-[#57534E]">
+            <div className="mx-auto mt-7 max-w-[940px]">
+              {/* Vintage Paper Playground Sheet */}
+              <div className="paper-sheet relative overflow-hidden rounded-t-[22px] border border-b-0 border-[#171717]/12 px-5 pb-4 pt-4 sm:px-8 sm:pt-5">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#403A30]/12 pb-2.5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
                     <span className="font-medium text-[#171717]">{activeTheme.name}</span>
                     <span aria-hidden="true">·</span>
                     <span>{activeSwitch.shortName}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">{text.length} chars</span>
+                    <span className="font-mono tabular-nums">{editor.text.length} chars</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums">{accuracyPct}% acc</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = (practiceIdx + 1) % PRACTICE_SENTENCES.length;
+                        setPracticeIdx(next);
+                        const s = PRACTICE_SENTENCES[next];
+                        setEditor({ text: s, start: s.length, end: s.length });
+                        showToast('Loaded typing practice sentence');
+                      }}
+                      className="inline-flex h-8 items-center rounded-md border border-[#171717]/12 bg-white/70 px-2.5 text-xs font-medium text-[#44403C] transition-colors hover:bg-white cursor-pointer whitespace-nowrap"
+                    >
+                      Practice
+                    </button>
                     <button
                       type="button"
                       onClick={handleCopyPaper}
@@ -308,10 +470,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => {
-                        setText('');
-                        setCursorStart(0);
-                        setCursorEnd(0);
+                        setEditor({ text: '', start: 0, end: 0 });
                         setWpm(0);
+                        setTotalKeystrokes(0);
+                        setTypoCounts({});
                         keystrokeTimesRef.current = [];
                       }}
                       className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#171717]/12 bg-white/70 px-2.5 text-xs font-medium text-[#44403C] transition-colors hover:bg-white cursor-pointer whitespace-nowrap"
@@ -324,17 +486,35 @@ export default function App() {
 
                 <textarea
                   ref={textareaRef}
-                  value={text}
+                  value={editor.text}
                   onChange={(e) => {
-                    setText(e.target.value);
-                    setCursorStart(e.target.selectionStart ?? e.target.value.length);
-                    setCursorEnd(e.target.selectionEnd ?? e.target.value.length);
+                    const v = e.target.value;
+                    setEditor({
+                      text: v,
+                      start: e.target.selectionStart ?? v.length,
+                      end: e.target.selectionEnd ?? v.length,
+                    });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key.length === 1) {
+                      soundEngine.play(
+                        soundProfile,
+                        e.key === ' ' ? 'space' : 'letter',
+                        whisperMode ? volume * 0.25 : volume,
+                        soundEnabled,
+                      );
+                      recordKeystrokes(1);
+                    } else if (e.key === 'Backspace') {
+                      soundEngine.play(soundProfile, 'backspace', volume * 0.8, soundEnabled);
+                    } else if (e.key === 'Enter') {
+                      soundEngine.play(soundProfile, 'return', volume, soundEnabled);
+                    }
                   }}
                   onClick={syncSelectionFromEl}
                   onKeyUp={syncSelectionFromEl}
                   onSelect={syncSelectionFromEl}
-                  rows={5}
-                  placeholder="Tap the mechanical keys below to type..."
+                  rows={4}
+                  placeholder="Tap the mechanical keys or type on your keyboard..."
                   className="w-full resize-none bg-transparent text-[17px] leading-[32px] text-[#1D1B18] placeholder:text-[#78716C]/70 focus:outline-none sm:text-[18px]"
                   style={{ fontFamily: 'var(--font-display)' }}
                 />
@@ -352,118 +532,138 @@ export default function App() {
               {/* Interactive 3D Mechanical Keyboard */}
               <div className="-mt-1">
                 <TypeCraftKeyboard
-                  themeId={themeId}
-                  onThemeChange={setThemeId}
+                  theme={activeTheme}
+                  allSkins={allSkins}
+                  onThemeChange={(id) => {
+                    setThemeId(id);
+                    const picked = allSkins.find((s) => s.id === id);
+                    if (picked?.trailColor) setSwipeTrailColor(picked.trailColor);
+                  }}
                   soundProfile={soundProfile}
                   soundEnabled={soundEnabled}
-                  onToggleSound={() => setSoundEnabled((prev) => !prev)}
+                  onToggleSound={() => setSoundEnabled((v) => !v)}
                   volume={volume}
                   hapticEnabled={hapticEnabled}
                   hapticStrength={hapticStrength}
                   keyHeightPx={keyHeightPx}
                   showKeyPopup={showKeyPopup}
+                  showNumberRow={showNumberRow}
+                  showSuggestions={showSuggestions}
+                  autoCorrect={autoCorrect}
+                  onToggleAutoCorrect={() => setAutoCorrect((v) => !v)}
+                  swipeTypingEnabled={swipeTypingEnabled}
+                  swipeTrailWidth={swipeTrailWidth}
+                  swipeTrailColor={swipeTrailColor}
+                  effectOverride={effectOverride}
+                  motionOverride={motionOverride}
+                  layoutVariant={layoutVariant}
                   doubleSpacePeriod={doubleSpacePeriod}
                   autoCapitalize={autoCapitalize}
                   enterAction={enterAction}
+                  whisperMode={whisperMode}
+                  dictationTone={dictationTone}
+                  secondaryLang={secondaryLang}
+                  personalDictionary={personalDictionary}
+                  highContrast={highContrast}
                   wpm={wpm}
+                  currentText={editor.text}
+                  cursorPos={editor.start}
                   clipboardHistory={clipboardHistory}
                   onCommitText={handleCommitText}
+                  onReplaceActiveWord={handleReplaceActiveWord}
                   onBackspace={handleBackspace}
                   onMoveCursor={handleMoveCursor}
                   onEnterAction={handleEnterAction}
                   onClearClipboard={() => setClipboardHistory([])}
+                  onNotify={showToast}
+                  onOpenStudio={() => {
+                    document.getElementById('customize')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  onTypoBackspaced={handleTypoBackspaced}
                   shouldAutoCap={shouldAutoCap}
                 />
               </div>
 
-              {/* Quiet Interaction Hints */}
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-[#57534E]">
-                <span>Hold e, a, o, n for accents</span>
-                <span aria-hidden="true">·</span>
-                <span>Drag spacebar to scrub cursor</span>
-                <span aria-hidden="true">·</span>
-                <span>Double-tap Shift for Caps Lock</span>
-                <span aria-hidden="true">·</span>
-                <span>Hold Backspace for accelerating delete</span>
+              {/* Typing Report Strip (Keys Cafe Analytics) */}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#57534E]">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="font-mono tabular-nums">{totalKeystrokes} keys</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">{wpm} WPM</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">{accuracyPct}% accuracy</span>
+                  {topTypos.length > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        Top backspaced:{' '}
+                        {topTypos.map(([k, n]) => `${k.toUpperCase()}(${n})`).join(', ')}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <span>Hold accents · Glide across letters · Drag spacebar to scrub cursor</span>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Customization Studio (Theme, Switch Acoustics, Haptics & Key Travel) */}
-        <section id="customize" className="border-t border-[#171717]/10 py-16 sm:py-20">
+        {/* Theme Studio (54+ Skins + Auto-Generate + Creator) & QuillFlow Pro Controls */}
+        <section id="customize" className="border-t border-[#171717]/10 py-14 sm:py-18">
           <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
               <p className="text-xs font-medium tracking-wide text-[#57534E]">
-                Companion studio · DataStore Preferences
+                Keys Cafe &amp; QuillFlow studio · DataStore Preferences
               </p>
               <h2
                 className="mt-2 text-3xl font-semibold tracking-tight text-[#171717] sm:text-4xl"
                 style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
               >
-                Tune Every Switch &amp; Keycap
+                54+ Skins, Auto-Generator &amp; Pro Controls
               </h2>
             </div>
 
-            <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12">
-              {/* Column 1: Curated Hardware Themes */}
-              <div className="lg:col-span-5">
-                <h3 className="text-sm font-semibold text-[#171717]">01. Keycap Themes</h3>
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
-                  {THEME_ORDER.map((id) => {
-                    const spec = KEYBOARD_THEMES[id];
-                    const active = id === themeId;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => {
-                          setThemeId(id);
-                          soundEngine.play(soundProfile, 'letter', volume, soundEnabled);
-                        }}
-                        className={`flex items-center justify-between gap-4 rounded-xl border p-4 text-left transition-all cursor-pointer ${
-                          active
-                            ? 'border-[#B92B27] bg-white shadow-sm'
-                            : 'border-[#171717]/10 bg-white/60 hover:bg-white'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 text-sm font-semibold text-[#171717]">
-                            <span className="truncate">{spec.name}</span>
-                          </div>
-                          <div className="mt-0.5 text-xs text-[#57534E]">{spec.era} · {spec.summary}</div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
-                          <span
-                            className="h-6 w-6 rounded-md border border-black/15"
-                            style={{ backgroundColor: spec.keyFace }}
-                          />
-                          <span
-                            className="h-6 w-6 rounded-md border border-black/15"
-                            style={{ backgroundColor: spec.accentFace }}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+            <div className="mt-8">
+              <ThemeStudio
+                allSkins={allSkins}
+                activeTheme={activeTheme}
+                onSelectTheme={(id) => {
+                  setThemeId(id);
+                  const picked = allSkins.find((s) => s.id === id);
+                  if (picked?.trailColor) setSwipeTrailColor(picked.trailColor);
+                  soundEngine.play(soundProfile, 'letter', volume, soundEnabled);
+                }}
+                onSaveCustomTheme={handleSaveCustomTheme}
+                onDeleteCustomTheme={handleDeleteCustomTheme}
+                effectOverride={effectOverride}
+                onEffectOverrideChange={setEffectOverride}
+                motionOverride={motionOverride}
+                onMotionOverrideChange={setMotionOverride}
+                swipeTrailWidth={swipeTrailWidth}
+                onSwipeTrailWidthChange={setSwipeTrailWidth}
+                swipeTrailColor={swipeTrailColor}
+                onSwipeTrailColorChange={setSwipeTrailColor}
+                onNotify={showToast}
+              />
+            </div>
 
-              {/* Column 2: Mechanical Switch Profiles */}
-              <div className="lg:col-span-4">
-                <h3 className="text-sm font-semibold text-[#171717]">02. Switch Sound Profile</h3>
-                <div className="mt-4 flex flex-col gap-3">
+            {/* 3-Column Pro Controls Grid */}
+            <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+              {/* Switch Acoustics & Tactile Tuning */}
+              <div className="flex flex-col gap-4 rounded-2xl border border-[#171717]/10 bg-white p-5">
+                <h3 className="text-sm font-semibold text-[#171717]">01. Switch Sound &amp; Haptics</h3>
+                <div className="flex flex-col gap-2">
                   {SWITCH_PROFILES.map((profile) => {
                     const active = profile.id === soundProfile;
                     return (
                       <div
                         key={profile.id}
+                        role="button"
+                        tabIndex={0}
                         onClick={() => {
                           setSoundProfile(profile.id);
                           soundEngine.play(profile.id, 'letter', volume, soundEnabled);
                         }}
-                        role="button"
-                        tabIndex={0}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
@@ -471,124 +671,180 @@ export default function App() {
                             soundEngine.play(profile.id, 'letter', volume, soundEnabled);
                           }
                         }}
-                        className={`rounded-xl border p-4 transition-all cursor-pointer ${
-                          active
-                            ? 'border-[#171717] bg-white shadow-sm'
-                            : 'border-[#171717]/10 bg-white/60 hover:bg-white'
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition-colors cursor-pointer ${
+                          active ? 'border-[#171717] bg-[#F4F2EE]' : 'border-[#171717]/10 hover:bg-[#FAF8F5]'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="text-sm font-semibold text-[#171717]">{profile.name}</div>
-                            <div className="mt-0.5 text-xs text-[#57534E]">
-                              {profile.feel} · {profile.forceLabel} · {profile.travelLabel}
-                            </div>
-                          </div>
-                          {profile.id !== 'silent' && (
-                            <button
-                              type="button"
-                              aria-label={`Audition ${profile.name}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSoundProfile(profile.id);
-                                soundEngine.play(
-                                  profile.id,
-                                  profile.id === 'remington' ? 'return' : 'space',
-                                  volume,
-                                  true,
-                                );
-                              }}
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#171717]/12 bg-[#F4F2EE] text-[#171717] hover:bg-[#E7E3DB] cursor-pointer"
-                            >
-                              <Volume2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-semibold text-[#171717]">{profile.name}</div>
+                          <div className="truncate text-[11px] text-[#57534E]">{profile.feel} · {profile.forceLabel}</div>
                         </div>
-                        <p className="mt-2 text-xs leading-relaxed text-[#57534E]">{profile.acoustics}</p>
+                        {profile.id !== 'silent' && (
+                          <button
+                            type="button"
+                            aria-label={`Audition ${profile.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              soundEngine.play(
+                                profile.id,
+                                profile.id === 'remington' ? 'return' : 'space',
+                                volume,
+                                true,
+                              );
+                            }}
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#171717]/12 bg-white text-[#171717] cursor-pointer"
+                          >
+                            <Volume2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     );
                   })}
                 </div>
+
+                <div className="space-y-3 border-t border-[#171717]/8 pt-3">
+                  <SliderRow label="Switch Volume" value={Math.round(volume * 100)} unit="%" min={0} max={100} onChange={(v) => setVolume(v / 100)} />
+                  <SliderRow label="Haptic Strength" value={Math.round(hapticStrength * 100)} unit="%" min={0} max={100} onChange={(v) => setHapticStrength(v / 100)} />
+                  <SliderRow label="Key Height" value={keyHeightPx} unit=" dp" min={42} max={64} onChange={setKeyHeightPx} />
+                </div>
+
+                <div className="space-y-2.5 border-t border-[#171717]/8 pt-3">
+                  <ToggleRow label="Keystroke Audio" checked={soundEnabled} onToggle={() => setSoundEnabled((v) => !v)} />
+                  <ToggleRow label="Tactile Haptics" checked={hapticEnabled} onToggle={() => setHapticEnabled((v) => !v)} />
+                  <ToggleRow label="Floating Key Popup" checked={showKeyPopup} onToggle={() => setShowKeyPopup((v) => !v)} />
+                </div>
               </div>
 
-              {/* Column 3: Sliders, Enter Action & Behavior Toggles */}
-              <div className="lg:col-span-3">
-                <h3 className="text-sm font-semibold text-[#171717]">03. Tuning &amp; Behavior</h3>
-                <div className="mt-4 flex flex-col gap-5 rounded-xl border border-[#171717]/10 bg-white p-5">
-                  <div>
-                    <div className="mb-2 flex items-center justify-between text-xs">
-                      <span className="font-medium text-[#44403C]">Switch Volume</span>
-                      <span className="font-mono tabular-nums text-[#171717]">{Math.round(volume * 100)}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={Math.round(volume * 100)}
-                      onChange={(e) => setVolume(Number(e.target.value) / 100)}
-                      className="studio-slider"
-                      aria-label="Switch volume"
-                    />
-                  </div>
+              {/* Typing Engine, Suggestions, Auto-Correction & Layouts */}
+              <div className="flex flex-col gap-4 rounded-2xl border border-[#171717]/10 bg-white p-5">
+                <h3 className="text-sm font-semibold text-[#171717]">02. Typing, Suggestions &amp; Layout</h3>
 
-                  <div>
-                    <div className="mb-2 flex items-center justify-between text-xs">
-                      <span className="font-medium text-[#44403C]">Haptic Strength</span>
-                      <span className="font-mono tabular-nums text-[#171717]">{Math.round(hapticStrength * 100)}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={Math.round(hapticStrength * 100)}
-                      onChange={(e) => setHapticStrength(Number(e.target.value) / 100)}
-                      className="studio-slider"
-                      aria-label="Haptic strength"
-                    />
-                  </div>
+                <div className="space-y-2.5">
+                  <ToggleRow label="Word Suggestions Strip" checked={showSuggestions} onToggle={() => setShowSuggestions((v) => !v)} />
+                  <ToggleRow label="Auto-Correction on Space" checked={autoCorrect} onToggle={() => setAutoCorrect((v) => !v)} />
+                  <ToggleRow label="Dedicated Number Row (1–0)" checked={showNumberRow} onToggle={() => setShowNumberRow((v) => !v)} />
+                  <ToggleRow label="Glide / Swipe-to-Type" checked={swipeTypingEnabled} onToggle={() => setSwipeTypingEnabled((v) => !v)} />
+                  <ToggleRow label="Auto-Capitalization" checked={autoCapitalize} onToggle={() => setAutoCapitalize((v) => !v)} />
+                  <ToggleRow label="Double-Space Period" checked={doubleSpacePeriod} onToggle={() => setDoubleSpacePeriod((v) => !v)} />
+                  <ToggleRow label="High-Contrast Accessibility" checked={highContrast} onToggle={() => setHighContrast((v) => !v)} />
+                </div>
 
-                  <div>
-                    <div className="mb-2 flex items-center justify-between text-xs">
-                      <span className="font-medium text-[#44403C]">Key Height</span>
-                      <span className="font-mono tabular-nums text-[#171717]">{keyHeightPx} dp</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={42}
-                      max={64}
-                      value={keyHeightPx}
-                      onChange={(e) => setKeyHeightPx(Number(e.target.value))}
-                      className="studio-slider"
-                      aria-label="Key height"
-                    />
+                <div className="border-t border-[#171717]/8 pt-3">
+                  <div className="mb-1.5 text-xs font-medium text-[#44403C]">Keyboard Layout</div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {LAYOUT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setLayoutVariant(opt.id)}
+                        className={`h-8 rounded-md text-xs font-medium cursor-pointer ${
+                          layoutVariant === opt.id ? 'bg-[#171717] text-white' : 'bg-[#F4F2EE] text-[#44403C]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
                   </div>
+                </div>
 
-                  <div>
-                    <div className="mb-2 text-xs font-medium text-[#44403C]">Enter Key Action</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {ENTER_ACTION_OPTIONS.map((opt) => (
+                <div>
+                  <div className="mb-1.5 text-xs font-medium text-[#44403C]">Enter Key Action</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ENTER_ACTION_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setEnterAction(opt.id)}
+                        className={`h-8 rounded-md px-2.5 text-xs font-medium cursor-pointer ${
+                          enterAction === opt.id ? 'bg-[#171717] text-white' : 'bg-[#F4F2EE] text-[#44403C]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* QuillFlow Pro: Voice Dictation, Bilingual Mode & Personal Dictionary */}
+              <div className="flex flex-col gap-4 rounded-2xl border border-[#171717]/10 bg-white p-5">
+                <h3 className="text-sm font-semibold text-[#171717]">03. QuillFlow Pro Features</h3>
+
+                <div>
+                  <div className="mb-1.5 text-xs font-medium text-[#44403C]">Dictation Tone &amp; Smart Cleanup</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {TONE_OPTIONS.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setDictationTone(t.id)}
+                        className={`h-8 rounded-md text-xs font-medium cursor-pointer ${
+                          dictationTone === t.id ? 'bg-[#171717] text-white' : 'bg-[#F4F2EE] text-[#44403C]'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 text-xs font-medium text-[#44403C]">Bilingual Dual-Dictionary</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {BILINGUAL_OPTIONS.map((lang) => (
+                      <button
+                        key={lang.id}
+                        type="button"
+                        onClick={() => setSecondaryLang(lang.id)}
+                        className={`h-8 rounded-md px-2.5 text-xs font-medium cursor-pointer ${
+                          secondaryLang === lang.id ? 'bg-[#171717] text-white' : 'bg-[#F4F2EE] text-[#44403C]'
+                        }`}
+                      >
+                        {lang.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 border-t border-[#171717]/8 pt-3">
+                  <ToggleRow label="Whisper Mode (Quiet Dictation)" checked={whisperMode} onToggle={() => setWhisperMode((v) => !v)} />
+                  <ToggleRow label="Floating Dictation Bubble" checked={floatingBubble} onToggle={() => setFloatingBubble((v) => !v)} />
+                </div>
+
+                <div className="border-t border-[#171717]/8 pt-3">
+                  <div className="mb-1.5 text-xs font-medium text-[#44403C]">Personal Dictionary &amp; Slang</div>
+                  <form onSubmit={handleAddPersonalWord} className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={newDictWord}
+                      onChange={(e) => setNewDictWord(e.target.value)}
+                      placeholder="Add word or acronym..."
+                      className="h-8 flex-1 rounded-md border border-[#171717]/15 bg-[#F4F2EE] px-2.5 text-xs focus:border-[#B92B27] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      aria-label="Add word"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#171717] text-white cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+                  <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-[#44403C]">
+                    {personalDictionary.map((word) => (
+                      <span key={word} className="inline-flex items-center gap-1">
+                        <span>{word}</span>
                         <button
-                          key={opt.id}
                           type="button"
-                          onClick={() => setEnterAction(opt.id)}
-                          className={`h-8 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                            enterAction === opt.id
-                              ? 'bg-[#171717] text-[#F4F2EE]'
-                              : 'bg-[#F4F2EE] text-[#44403C] hover:bg-[#E7E3DB]'
-                          }`}
+                          aria-label={`Remove ${word}`}
+                          onClick={() =>
+                            setPersonalDictionary((prev) => prev.filter((w) => w !== word))
+                          }
+                          className="text-[#78716C] hover:text-[#B92B27] cursor-pointer"
                         >
-                          {opt.label}
+                          <X className="h-3 w-3" />
                         </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="space-y-3 border-t border-[#171717]/8 pt-4">
-                    <ToggleRow label="Keystroke Audio" checked={soundEnabled} onToggle={() => setSoundEnabled((v) => !v)} />
-                    <ToggleRow label="Tactile Haptics" checked={hapticEnabled} onToggle={() => setHapticEnabled((v) => !v)} />
-                    <ToggleRow label="Floating Key Popup" checked={showKeyPopup} onToggle={() => setShowKeyPopup((v) => !v)} />
-                    <ToggleRow label="Auto-Capitalization" checked={autoCapitalize} onToggle={() => setAutoCapitalize((v) => !v)} />
-                    <ToggleRow label="Double-Space Period" checked={doubleSpacePeriod} onToggle={() => setDoubleSpacePeriod((v) => !v)} />
+                      </span>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -596,16 +852,26 @@ export default function App() {
           </div>
         </section>
 
-        {/* Interactive 2-Step Setup Wizard & GitHub Actions CI/CD */}
         <SetupWizardPreview />
-
-        {/* Complete Native Android Source Code Explorer & ZIP Exporter */}
         <SourceCodeExplorer onDownloadZip={handleDownloadZip} isExporting={isExporting} />
       </main>
 
+      {/* Optional QuillFlow Floating Dictation Bubble */}
+      {floatingBubble && (
+        <button
+          type="button"
+          onClick={handleQuickDictateBubble}
+          aria-label="Floating dictation bubble"
+          title="QuillFlow Floating Dictation Bubble — click to run smart cleanup dictation"
+          className="fixed bottom-5 right-5 z-40 flex h-13 w-13 items-center justify-center rounded-full bg-[#B92B27] text-white shadow-xl transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+        >
+          <Mic className="h-5 w-5" strokeWidth={2.2} />
+        </button>
+      )}
+
       <footer className="border-t border-[#171717]/10 py-8">
         <div className="mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-3 px-4 text-xs text-[#57534E] sm:flex-row sm:px-6 lg:px-8">
-          <span>TypeCraft IME · Kotlin 2.0 · Jetpack Compose · Min SDK 26 / Target SDK 35</span>
+          <span>TypeCraft IME · {allSkins.length} skins · Kotlin 2.0 · Jetpack Compose · API 26–35</span>
           <button
             type="button"
             onClick={handleDownloadZip}
@@ -615,6 +881,43 @@ export default function App() {
           </button>
         </div>
       </footer>
+    </div>
+  );
+}
+
+function SliderRow({
+  label,
+  value,
+  unit,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  unit: string;
+  min: number;
+  max: number;
+  onChange: (val: number) => void;
+}) {
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between text-xs">
+        <span className="font-medium text-[#44403C]">{label}</span>
+        <span className="font-mono tabular-nums text-[#171717]">
+          {value}
+          {unit}
+        </span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="studio-slider"
+        aria-label={label}
+      />
     </div>
   );
 }

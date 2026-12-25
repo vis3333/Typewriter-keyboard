@@ -101,7 +101,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     onSpaceTap = { handleSpaceTap() },
                     onCursorScrub = { steps -> moveCursorBy(steps) },
                     onEnterPress = { handleEnterAction() },
-                    onSelectTheme = { theme -> selectTheme(theme) },
+                    onSelectTheme = { skinId -> selectSkin(skinId) },
                     onToggleMute = { toggleMute() },
                     onClearClipboard = { clipboardHistory.clear() },
                 )
@@ -315,9 +315,9 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
         liveWpm = ((keystrokeTimestamps.size / 5.0) / elapsedMinutes).toInt().coerceIn(0, 240)
     }
 
-    private fun selectTheme(themeId: ThemeId) {
+    private fun selectSkin(skinId: String) {
         lifecycleScope.launch {
-            prefsRepo.setTheme(themeId)
+            prefsRepo.setSkinId(skinId)
         }
     }
 

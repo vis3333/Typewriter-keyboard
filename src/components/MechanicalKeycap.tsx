@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardThemeSpec } from '../data/keyboardData';
+import { KeyboardThemeSpec, KeysCafeEffect, KeyMotionEffect } from '../data/keyboardData';
 
 interface MechanicalKeycapProps {
   label: React.ReactNode;
+  dataKeyChar?: string;
   popupText?: string;
   alternates?: string[];
   theme: KeyboardThemeSpec;
@@ -12,16 +13,29 @@ interface MechanicalKeycapProps {
   className?: string;
   activeState?: boolean;
   showPopup?: boolean;
+  highContrast?: boolean;
+  effectOverride?: KeysCafeEffect;
+  motionOverride?: KeyMotionEffect;
   ariaLabel: string;
   onPressStart?: () => void;
   onTrigger: (overrideChar?: string) => void;
   onLongPressRepeatStart?: () => void;
   onLongPressRepeatEnd?: () => void;
-  children?: React.ReactNode;
+  disablePointerCapture?: boolean;
 }
+
+const SPARK_VECTORS = [
+  { dx: '-26px', dy: '-24px' },
+  { dx: '26px', dy: '-22px' },
+  { dx: '-30px', dy: '6px' },
+  { dx: '30px', dy: '8px' },
+  { dx: '-10px', dy: '-34px' },
+  { dx: '12px', dy: '26px' },
+];
 
 export function MechanicalKeycap({
   label,
+  dataKeyChar,
   popupText,
   alternates,
   theme,
@@ -31,19 +45,37 @@ export function MechanicalKeycap({
   className = '',
   activeState = false,
   showPopup = true,
+  highContrast = false,
+  effectOverride,
+  motionOverride,
   ariaLabel,
   onPressStart,
   onTrigger,
   onLongPressRepeatStart,
   onLongPressRepeatEnd,
+  disablePointerCapture = false,
 }: MechanicalKeycapProps) {
   const [pressed, setPressed] = useState(false);
   const [showAltMenu, setShowAltMenu] = useState(false);
   const [activeAltIndex, setActiveAltIndex] = useState(0);
+  const [burstId, setBurstId] = useState(0);
+  const [motionClass, setMotionClass] = useState('');
+
   const longPressTimerRef = useRef<number | null>(null);
+  const motionTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
   const repeatActiveRef = useRef(false);
   const altContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Always keep latest callbacks in refs so rapid layout switches (QWERTY <-> ?123) never hit stale closures
+  const onTriggerRef = useRef(onTrigger);
+  const onPressStartRef = useRef(onPressStart);
+  const onLongPressRepeatStartRef = useRef(onLongPressRepeatStart);
+  const onLongPressRepeatEndRef = useRef(onLongPressRepeatEnd);
+  onTriggerRef.current = onTrigger;
+  onPressStartRef.current = onPressStart;
+  onLongPressRepeatStartRef.current = onLongPressRepeatStart;
+  onLongPressRepeatEndRef.current = onLongPressRepeatEnd;
 
   const clearTimers = () => {
     if (longPressTimerRef.current !== null) {
@@ -55,11 +87,15 @@ export function MechanicalKeycap({
   useEffect(() => {
     return () => {
       clearTimers();
+      if (motionTimerRef.current !== null) window.clearTimeout(motionTimerRef.current);
       if (repeatActiveRef.current) {
-        onLongPressRepeatEnd?.();
+        onLongPressRepeatEndRef.current?.();
       }
     };
-  }, [onLongPressRepeatEnd]);
+  }, []);
+
+  const activeEffect = effectOverride ?? theme.effect ?? 'none';
+  const activeMotion = motionOverride ?? theme.motion ?? 'classic';
 
   const faceColor =
     variant === 'accent'
@@ -80,30 +116,45 @@ export function MechanicalKeycap({
         ? theme.modifierText
         : theme.keyText;
 
+  const radius = theme.radiusPx ?? 10;
   const lipHeight = pressed ? 1 : 4;
   const translateY = pressed ? 3 : 0;
 
+  const fireEffect = () => {
+    if (activeEffect !== 'none') {
+      setBurstId((id) => id + 1);
+    }
+    if (activeMotion === 'jiggle' || activeMotion === 'pop') {
+      if (motionTimerRef.current !== null) window.clearTimeout(motionTimerRef.current);
+      setMotionClass(activeMotion === 'jiggle' ? 'animate-kc-jiggle' : 'animate-kc-pop');
+      motionTimerRef.current = window.setTimeout(() => setMotionClass(''), 230);
+    }
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore pointer capture issues on synthetic events
+    if (!disablePointerCapture) {
+      e.preventDefault();
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore on synthetic events
+      }
     }
 
     setPressed(true);
     longPressTriggeredRef.current = false;
     setActiveAltIndex(0);
-    onPressStart?.();
+    onPressStartRef.current?.();
+    fireEffect();
 
-    if (onLongPressRepeatStart) {
+    if (onLongPressRepeatStartRef.current) {
       clearTimers();
       longPressTimerRef.current = window.setTimeout(() => {
         longPressTriggeredRef.current = true;
         repeatActiveRef.current = true;
-        onLongPressRepeatStart();
-      }, 380);
-    } else if (alternates && alternates.length > 0) {
+        onLongPressRepeatStartRef.current?.();
+      }, 360);
+    } else if (alternates && alternates.length > 0 && !disablePointerCapture) {
       clearTimers();
       longPressTimerRef.current = window.setTimeout(() => {
         longPressTriggeredRef.current = true;
@@ -125,7 +176,7 @@ export function MechanicalKeycap({
     clearTimers();
     if (repeatActiveRef.current) {
       repeatActiveRef.current = false;
-      onLongPressRepeatEnd?.();
+      onLongPressRepeatEndRef.current?.();
       setPressed(false);
       return;
     }
@@ -135,23 +186,31 @@ export function MechanicalKeycap({
       setShowAltMenu(false);
       setPressed(false);
       if (commit && selected) {
-        onTrigger(selected);
+        onTriggerRef.current(selected);
       }
       return;
     }
 
+    const wasPressed = pressed;
     setPressed(false);
-    if (commit && !longPressTriggeredRef.current) {
-      onTrigger();
+    if (commit && wasPressed && !longPressTriggeredRef.current) {
+      onTriggerRef.current();
     }
   };
+
+  const transitionCss =
+    activeMotion === 'bouncy'
+      ? 'transform 160ms cubic-bezier(0.22, 1.65, 0.36, 1), box-shadow 140ms ease'
+      : pressed
+        ? 'transform 40ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 40ms cubic-bezier(0.2, 0.8, 0.2, 1)'
+        : 'transform 120ms cubic-bezier(0.22, 1.35, 0.36, 1), box-shadow 120ms cubic-bezier(0.22, 1.35, 0.36, 1)';
 
   return (
     <div
       className={`relative select-none touch-none ${className}`}
       style={{ flexGrow, flexBasis: 0, minWidth: 0 }}
     >
-      {/* Floating Key Popup Preview (when pressed and not showing alt strip) */}
+      {/* Floating Key Popup Preview */}
       {pressed && showPopup && popupText && !showAltMenu && (
         <div
           aria-hidden="true"
@@ -200,49 +259,103 @@ export function MechanicalKeycap({
         </div>
       )}
 
+      {/* Keys Cafe Outer Tap Effects */}
+      {burstId > 0 && activeEffect === 'pulse' && (
+        <span
+          key={`pulse-${burstId}`}
+          aria-hidden="true"
+          className="animate-kc-pulse pointer-events-none absolute inset-0 z-10"
+          style={{
+            borderRadius: `${radius}px`,
+            border: `2px solid ${theme.trailColor ?? theme.accentFace}`,
+          }}
+        />
+      )}
+
+      {burstId > 0 && (activeEffect === 'spark' || activeEffect === 'splatter') && (
+        <span
+          key={`spark-${burstId}`}
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-1/2 z-30 h-0 w-0"
+        >
+          {SPARK_VECTORS.map((vec, i) => (
+            <span
+              key={i}
+              className="animate-kc-spark absolute left-0 top-0 rounded-full"
+              style={
+                {
+                  width: activeEffect === 'splatter' ? '7px' : '5px',
+                  height: activeEffect === 'splatter' ? '7px' : '5px',
+                  backgroundColor: i % 2 === 0 ? theme.accentFace : theme.trailColor ?? theme.popupBorder,
+                  '--dx': vec.dx,
+                  '--dy': vec.dy,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </span>
+      )}
+
       <button
         type="button"
+        data-key-char={dataKeyChar}
         aria-label={ariaLabel}
         aria-pressed={activeState || pressed}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={() => releasePointer(true)}
+        onPointerLeave={() => {
+          if (pressed && !disablePointerCapture) releasePointer(false);
+        }}
         onPointerCancel={() => releasePointer(false)}
         onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            onPressStart?.();
-            onTrigger();
+            onPressStartRef.current?.();
+            fireEffect();
+            onTriggerRef.current();
           }
         }}
-        className="group relative flex w-full cursor-pointer items-center justify-center rounded-[10px] text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B92B27]"
+        className={`group relative flex w-full cursor-pointer items-center justify-center overflow-hidden text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B92B27] ${motionClass}`}
         style={{
           height: `${heightPx}px`,
+          borderRadius: `${radius}px`,
           backgroundColor: faceColor,
           color: textColor,
-          border: `1px solid ${activeState ? theme.accentFace : theme.keyBorder}`,
+          backdropFilter: theme.glassBlur ? 'blur(10px)' : undefined,
+          WebkitBackdropFilter: theme.glassBlur ? 'blur(10px)' : undefined,
+          border: highContrast
+            ? `2px solid ${theme.keyText}`
+            : `1px solid ${activeState ? theme.accentFace : theme.keyBorder}`,
           boxShadow: [
             `0 ${lipHeight}px 0 0 ${bevelColor}`,
-            pressed ? '0 1px 2px rgba(0,0,0,0.2)' : '0 5px 8px -2px rgba(0,0,0,0.22)',
+            pressed ? '0 1px 2px rgba(0,0,0,0.2)' : '0 4px 8px -2px rgba(0,0,0,0.22)',
             theme.keyDishShadow,
             theme.neonGlow ?? '',
           ]
             .filter(Boolean)
             .join(', '),
           transform: `translateY(${translateY}px)`,
-          transition: pressed
-            ? 'transform 45ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 45ms cubic-bezier(0.2, 0.8, 0.2, 1)'
-            : 'transform 130ms cubic-bezier(0.22, 1.35, 0.36, 1), box-shadow 130ms cubic-bezier(0.22, 1.35, 0.36, 1)',
+          transition: transitionCss,
           fontFamily: variant === 'default' ? theme.keyFontFamily : undefined,
           fontStyle: variant === 'default' && theme.legendItalic ? 'italic' : 'normal',
         }}
       >
-        <span className="pointer-events-none flex items-center justify-center leading-none">
+        {/* Keys Cafe Inner Ripple */}
+        {burstId > 0 && activeEffect === 'ripple' && (
+          <span
+            key={`ripple-${burstId}`}
+            aria-hidden="true"
+            className="animate-kc-ripple pointer-events-none absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
+            style={{ backgroundColor: theme.trailColor ?? theme.accentFace, opacity: 0.35 }}
+          />
+        )}
+
+        <span className="pointer-events-none relative z-10 flex items-center justify-center leading-none">
           {label}
         </span>
 
-        {/* Tiny alternate-character indicator dot on long-pressable keys */}
         {alternates && alternates.length > 0 && (
           <span
             aria-hidden="true"

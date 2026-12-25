@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,11 +83,11 @@ fun TypeCraftKeyboardView(
     onSpaceTap: () -> Unit,
     onCursorScrub: (Int) -> Unit,
     onEnterPress: () -> Unit,
-    onSelectTheme: (ThemeId) -> Unit,
+    onSelectTheme: (String) -> Unit,
     onToggleMute: () -> Unit,
     onClearClipboard: () -> Unit,
 ) {
-    val theme = KeyboardThemes.forId(settings.themeId)
+    val theme = KeyboardThemes.forSkinId(settings.skinId)
     val keyHeight = settings.keyHeightDp.dp
     var layout by remember { mutableStateOf(KeyboardLayout.QWERTY) }
     var drawer by remember { mutableStateOf(ToolbarDrawer.NONE) }
@@ -162,20 +163,19 @@ fun TypeCraftKeyboardView(
 
         HorizontalDivider(color = theme.deckBorder, thickness = 1.dp)
 
-        // Expandable Theme Switcher
+        // Expandable 54-Skin Horizontal Switcher
         if (drawer == ToolbarDrawer.THEMES) {
-            Row(
+            LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(theme.toolbarBg)
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                KeyboardThemes.all.forEach { option ->
-                    val selected = option.id == settings.themeId
+                items(KeyboardThemes.all, key = { it.id }) { option ->
+                    val selected = option.id == settings.skinId
                     Row(
                         modifier = Modifier
-                            .weight(1f)
                             .clip(RoundedCornerShape(8.dp))
                             .background(option.deckBg)
                             .border(
@@ -187,12 +187,12 @@ fun TypeCraftKeyboardView(
                                 onSelectTheme(option.id)
                                 onKeyFeedback(KeyAudioKind.LETTER)
                             }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = option.name.removePrefix("1950s ").split(" ").first(),
+                            text = option.name,
                             color = option.toolbarText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -289,6 +289,28 @@ fun TypeCraftKeyboardView(
                 .padding(horizontal = 5.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+        // Dedicated Number Row (1-0) on QWERTY layout
+        if (layout == KeyboardLayout.QWERTY) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0").forEach { num ->
+                    androidx.compose.runtime.key("num-$num") {
+                        MechanicalKeycap(
+                            label = num,
+                            theme = theme,
+                            keyHeight = (keyHeight * 0.78f).coerceAtLeast(34.dp),
+                            showPopup = settings.showKeyPopup,
+                            modifier = Modifier.weight(1f),
+                            onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
+                            onTrigger = { override -> onCommitText(override ?: num) },
+                        )
+                    }
+                }
+            }
+        }
+
             // Row 1
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -299,16 +321,18 @@ fun TypeCraftKeyboardView(
                     val alts = KeyboardLayouts.accentAlternates[raw].orEmpty().map {
                         if (shiftMode != ShiftMode.NORMAL) it.uppercase() else it
                     }
-                    MechanicalKeycap(
-                        label = display,
-                        theme = theme,
-                        keyHeight = keyHeight,
-                        alternates = alts,
-                        showPopup = settings.showKeyPopup,
-                        modifier = Modifier.weight(1f),
-                        onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
-                        onTrigger = { override -> onCommitText(override ?: display) },
-                    )
+                    androidx.compose.runtime.key("$layout-r1-$raw") {
+                        MechanicalKeycap(
+                            label = display,
+                            theme = theme,
+                            keyHeight = keyHeight,
+                            alternates = alts,
+                            showPopup = settings.showKeyPopup,
+                            modifier = Modifier.weight(1f),
+                            onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
+                            onTrigger = { override -> onCommitText(override ?: display) },
+                        )
+                    }
                 }
             }
 

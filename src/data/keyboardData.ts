@@ -1,15 +1,28 @@
-export type KeyboardThemeId = 'olivetti' | 'macintosh' | 'cyberpunk' | 'stealth';
+export type SkinCategory =
+  | 'Vintage & Mech'
+  | 'iOS Inspired'
+  | 'Android & Material'
+  | 'Samsung Keys Cafe'
+  | 'Studio & Cyber'
+  | 'Custom';
 
-export type KeyboardLayoutId = 'qwerty' | 'symbols' | 'extended';
+export type KeysCafeEffect = 'none' | 'ripple' | 'splatter' | 'spark' | 'pulse';
+
+export type KeyMotionEffect = 'classic' | 'bouncy' | 'jiggle' | 'pop';
+
+export type KeyboardLayoutVariant = 'qwerty' | 'azerty' | 'qwertz' | 'dvorak';
+
+export type KeyboardMode = 'letters' | 'symbols' | 'extended';
 
 export type ShiftMode = 'normal' | 'single' | 'caps';
 
 export type EnterActionType = 'newline' | 'send' | 'search' | 'done' | 'next';
 
 export interface KeyboardThemeSpec {
-  id: KeyboardThemeId;
+  id: string;
   name: string;
   era: string;
+  category: SkinCategory;
   summary: string;
   deckBg: string;
   deckBorder: string;
@@ -31,125 +44,353 @@ export interface KeyboardThemeSpec {
   popupBg: string;
   popupText: string;
   popupBorder: string;
+  keyFontFamily: string;
   legendItalic?: boolean;
   neonGlow?: string;
-  keyFontFamily: string;
+  glassBlur?: boolean;
+  radiusPx?: number;
+  effect?: KeysCafeEffect;
+  motion?: KeyMotionEffect;
+  trailColor?: string;
+  isCustom?: boolean;
 }
 
-export const KEYBOARD_THEMES: Record<KeyboardThemeId, KeyboardThemeSpec> = {
-  olivetti: {
-    id: 'olivetti',
-    name: '1950s Olivetti Cream',
-    era: 'Ivrea, 1954',
-    summary: 'Warm ivory caps, charcoal legends, crimson return & utility accents.',
-    deckBg: '#DFD9CC',
-    deckBorder: '#C7BFAF',
-    toolbarBg: '#D4CEC0',
-    toolbarText: '#23201B',
-    toolbarMuted: '#635C51',
-    toolbarBorder: 'rgba(35, 32, 27, 0.12)',
-    keyFace: '#F6F2E8',
-    keyBevel: '#BCB3A1',
-    keyText: '#221F1A',
-    keyBorder: 'rgba(34, 31, 26, 0.14)',
-    keyDishShadow: 'inset 0 1px 2px rgba(255,255,255,0.85), inset 0 -2px 3px rgba(96,86,70,0.09)',
-    modifierFace: '#CFC8B8',
-    modifierBevel: '#9A9180',
-    modifierText: '#2A2620',
-    accentFace: '#C2312B',
-    accentBevel: '#811D18',
-    accentText: '#FAF7F0',
-    popupBg: '#F9F6EE',
-    popupText: '#1F1C17',
-    popupBorder: '#B3AA98',
-    keyFontFamily: '"Fraunces", Georgia, serif',
-  },
-  macintosh: {
-    id: 'macintosh',
-    name: 'Retro Macintosh',
-    era: 'Cupertino, 1984',
-    summary: 'Putty-beige keycaps, sculpted inner keydish, italic neo-grotesque legends.',
-    deckBg: '#C8C5BA',
-    deckBorder: '#ABA79B',
-    toolbarBg: '#BDBAAF',
-    toolbarText: '#1F1E1C',
-    toolbarMuted: '#58554E',
-    toolbarBorder: 'rgba(31, 30, 28, 0.14)',
-    keyFace: '#EAE6DA',
-    keyBevel: '#9F9A8B',
-    keyText: '#1E1E1D',
-    keyBorder: 'rgba(30, 30, 29, 0.18)',
-    keyDishShadow: 'inset 0 2px 3px rgba(255,255,255,0.75), inset 0 -3px 5px rgba(72,68,58,0.16)',
-    modifierFace: '#D5D0C3',
-    modifierBevel: '#8F8A7B',
-    modifierText: '#262522',
-    accentFace: '#3E4756',
-    accentBevel: '#232934',
-    accentText: '#F5F3EE',
-    popupBg: '#F1EDE2',
-    popupText: '#1C1B19',
-    popupBorder: '#979284',
-    legendItalic: true,
-    keyFontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
-  },
-  cyberpunk: {
-    id: 'cyberpunk',
-    name: 'Cyberpunk Translucent',
-    era: 'Neo-Tokyo Deck',
-    summary: 'Smoked polycarbonate shells with cyan & magenta edge illumination.',
-    deckBg: '#11141E',
-    deckBorder: '#1E2A42',
-    toolbarBg: '#0D1018',
-    toolbarText: '#E2F6FF',
-    toolbarMuted: '#7894B2',
-    toolbarBorder: 'rgba(34, 211, 238, 0.22)',
-    keyFace: 'rgba(26, 33, 50, 0.88)',
-    keyBevel: '#0A0F1A',
-    keyText: '#A5F3FC',
-    keyBorder: 'rgba(34, 211, 238, 0.42)',
-    keyDishShadow: 'inset 0 1px 1px rgba(103, 232, 249, 0.22), inset 0 -2px 6px rgba(15, 23, 42, 0.6)',
-    modifierFace: 'rgba(33, 22, 46, 0.9)',
-    modifierBevel: '#120A1E',
-    modifierText: '#F0ABFC',
-    accentFace: '#0E7490',
-    accentBevel: '#083344',
-    accentText: '#ECFEFF',
-    popupBg: '#131B2E',
-    popupText: '#67E8F9',
-    popupBorder: '#22D3EE',
-    neonGlow: '0 0 12px rgba(34, 211, 238, 0.16)',
-    keyFontFamily: '"JetBrains Mono", monospace',
-  },
-  stealth: {
-    id: 'stealth',
-    name: 'Matte Stealth',
-    era: 'Obsidian Series',
-    summary: 'Low-sheen obsidian PBT caps, crisp white legends, signal orange Enter.',
-    deckBg: '#151517',
-    deckBorder: '#28282C',
-    toolbarBg: '#101012',
-    toolbarText: '#F4F4F5',
-    toolbarMuted: '#8D8D96',
-    toolbarBorder: 'rgba(255, 255, 255, 0.08)',
-    keyFace: '#26262A',
-    keyBevel: '#0C0C0E',
-    keyText: '#FAFAFA',
-    keyBorder: 'rgba(255, 255, 255, 0.08)',
-    keyDishShadow: 'inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -2px 4px rgba(0,0,0,0.45)',
-    modifierFace: '#1C1C20',
-    modifierBevel: '#09090B',
-    modifierText: '#D4D4D8',
-    accentFace: '#E65C1C',
-    accentBevel: '#9A370B',
-    accentText: '#FFFFFF',
-    popupBg: '#2F2F35',
-    popupText: '#FFFFFF',
-    popupBorder: '#52525B',
-    keyFontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
-  },
-};
+interface CompactSkinSeed {
+  id: string;
+  name: string;
+  era: string;
+  category: Exclude<SkinCategory, 'Custom'>;
+  summary: string;
+  deckBg: string;
+  keyFace: string;
+  keyBevel: string;
+  keyText: string;
+  modifierFace: string;
+  accentFace: string;
+  accentText?: string;
+  font?: 'serif' | 'sans' | 'mono';
+  italic?: boolean;
+  glass?: boolean;
+  glow?: string;
+  effect?: KeysCafeEffect;
+  motion?: KeyMotionEffect;
+  trailColor?: string;
+  radiusPx?: number;
+}
 
-export const THEME_ORDER: KeyboardThemeId[] = ['olivetti', 'macintosh', 'cyberpunk', 'stealth'];
+function isDarkHex(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return r * 0.299 + g * 0.587 + b * 0.114 < 135;
+}
+
+function darkenHex(hex: string, ratio = 0.22): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '#1a1a1a';
+  const r = Math.max(0, Math.round(parseInt(clean.slice(0, 2), 16) * (1 - ratio)));
+  const g = Math.max(0, Math.round(parseInt(clean.slice(2, 4), 16) * (1 - ratio)));
+  const b = Math.max(0, Math.round(parseInt(clean.slice(4, 6), 16) * (1 - ratio)));
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
+function lightenHex(hex: string, ratio = 0.12): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '#ffffff';
+  const r = Math.min(255, Math.round(parseInt(clean.slice(0, 2), 16) + (255 - parseInt(clean.slice(0, 2), 16)) * ratio));
+  const g = Math.min(255, Math.round(parseInt(clean.slice(2, 4), 16) + (255 - parseInt(clean.slice(2, 4), 16)) * ratio));
+  const b = Math.min(255, Math.round(parseInt(clean.slice(4, 6), 16) + (255 - parseInt(clean.slice(4, 6), 16)) * ratio));
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return `rgba(255,255,255,${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export function buildSkinFromSeed(seed: CompactSkinSeed): KeyboardThemeSpec {
+  const darkDeck = isDarkHex(seed.deckBg);
+  const keyFontFamily =
+    seed.font === 'serif'
+      ? '"Fraunces", Georgia, serif'
+      : seed.font === 'mono'
+        ? '"JetBrains Mono", monospace'
+        : '"Plus Jakarta Sans", system-ui, sans-serif';
+
+  const toolbarBg = darkDeck ? darkenHex(seed.deckBg, 0.16) : darkenHex(seed.deckBg, 0.06);
+  const deckBorder = darkDeck ? lightenHex(seed.deckBg, 0.14) : darkenHex(seed.deckBg, 0.14);
+  const accentText = seed.accentText ?? (isDarkHex(seed.accentFace) ? '#FAF9F6' : '#171717');
+  const keyFace = seed.glass ? hexToRgba(seed.keyFace, 0.72) : seed.keyFace;
+  const modifierFace = seed.glass ? hexToRgba(seed.modifierFace, 0.7) : seed.modifierFace;
+
+  return {
+    id: seed.id,
+    name: seed.name,
+    era: seed.era,
+    category: seed.category,
+    summary: seed.summary,
+    deckBg: seed.deckBg,
+    deckBorder,
+    toolbarBg,
+    toolbarText: darkDeck ? '#F2F4F8' : '#1E1C18',
+    toolbarMuted: darkDeck ? '#9AA3B2' : '#5E5950',
+    toolbarBorder: darkDeck ? 'rgba(255,255,255,0.1)' : 'rgba(23,23,23,0.1)',
+    keyFace,
+    keyBevel: seed.keyBevel,
+    keyText: seed.keyText,
+    keyBorder: seed.glow
+      ? hexToRgba(seed.glow, 0.45)
+      : darkDeck
+        ? 'rgba(255,255,255,0.1)'
+        : 'rgba(23,23,23,0.14)',
+    keyDishShadow: darkDeck
+      ? 'inset 0 1px 0 rgba(255,255,255,0.1), inset 0 -2px 4px rgba(0,0,0,0.4)'
+      : 'inset 0 1px 2px rgba(255,255,255,0.85), inset 0 -2px 3px rgba(64,58,48,0.1)',
+    modifierFace,
+    modifierBevel: darkenHex(seed.modifierFace, 0.28),
+    modifierText: isDarkHex(seed.modifierFace) ? '#E8EAED' : '#24221E',
+    accentFace: seed.accentFace,
+    accentBevel: darkenHex(seed.accentFace, 0.3),
+    accentText,
+    popupBg: seed.keyFace,
+    popupText: seed.keyText,
+    popupBorder: seed.glow ? seed.glow : deckBorder,
+    keyFontFamily,
+    legendItalic: seed.italic,
+    neonGlow: seed.glow ? `0 0 12px ${hexToRgba(seed.glow, 0.24)}` : undefined,
+    glassBlur: seed.glass,
+    radiusPx: seed.radiusPx ?? 10,
+    effect: seed.effect ?? 'none',
+    motion: seed.motion ?? 'classic',
+    trailColor: seed.trailColor ?? seed.accentFace,
+  };
+}
+
+// 54 curated inbuilt skins inspired by Vintage Mechanical, iOS, Android Material You, Samsung Good Lock Keys Cafe, and Studio/Cyber themes.
+const SKIN_SEEDS: CompactSkinSeed[] = [
+  // ── Vintage & Mechanical (8) ────────────────────────────────────────────────
+  { id: 'olivetti', name: '1950s Olivetti Cream', era: 'Ivrea, 1954', category: 'Vintage & Mech', summary: 'Warm ivory caps, charcoal legends, crimson return accent.', deckBg: '#DFD9CC', keyFace: '#F6F2E8', keyBevel: '#BCB3A1', keyText: '#221F1A', modifierFace: '#CFC8B8', accentFace: '#C2312B', font: 'serif', effect: 'none', motion: 'classic' },
+  { id: 'macintosh', name: 'Retro Macintosh 1984', era: 'Cupertino, 1984', category: 'Vintage & Mech', summary: 'Putty-beige caps with sculpted dish and italic legends.', deckBg: '#C8C5BA', keyFace: '#EAE6DA', keyBevel: '#9F9A8B', keyText: '#1E1E1D', modifierFace: '#D5D0C3', accentFace: '#3E4756', italic: true, effect: 'none', motion: 'classic' },
+  { id: 'ibm_model_m', name: 'IBM Model M', era: 'Lexington, 1985', category: 'Vintage & Mech', summary: 'Buckling-spring pearl and pebble PBT industrial caps.', deckBg: '#CFCAC0', keyFace: '#E9E6DC', keyBevel: '#9E998E', keyText: '#1F1F1F', modifierFace: '#BEB9AF', accentFace: '#0062A3', font: 'mono', radiusPx: 7 },
+  { id: 'leica_brass', name: 'Leica M3 Brass', era: 'Wetzlar, 1954', category: 'Vintage & Mech', summary: 'Vulcanite black frame with warm brass accents.', deckBg: '#1D1B18', keyFace: '#2E2B26', keyBevel: '#12100E', keyText: '#F0E6D2', modifierFace: '#25221E', accentFace: '#C79B42', accentText: '#191611', font: 'serif' },
+  { id: 'polaroid_sx70', name: 'Polaroid SX-70', era: 'Cambridge, 1972', category: 'Vintage & Mech', summary: 'Instant-film cream shell with iconic rainbow stripe red.', deckBg: '#D8D1C5', keyFace: '#F8F5EE', keyBevel: '#B3AA9C', keyText: '#23201E', modifierFace: '#C6BEB0', accentFace: '#E03C31', radiusPx: 8 },
+  { id: 'braun_et66', name: 'Braun ET66', era: 'Kronberg, 1987', category: 'Vintage & Mech', summary: 'Dieter Rams convex matte slate keys with signal yellow.', deckBg: '#27292C', keyFace: '#393C40', keyBevel: '#17191B', keyText: '#F4F4F2', modifierFace: '#2E3135', accentFace: '#E2B41A', accentText: '#1A1A1A', radiusPx: 14 },
+  { id: 'commodore_64', name: 'Commodore 64', era: 'West Chester, 1982', category: 'Vintage & Mech', summary: 'Classic breadbox taupe with chocolate brown legends.', deckBg: '#9B9284', keyFace: '#4B3E33', keyBevel: '#2C231C', keyText: '#F0E7D8', modifierFace: '#3D3127', accentFace: '#6C5EB5', font: 'mono', radiusPx: 6 },
+  { id: 'gameboy_dmg', name: 'Game Boy DMG-01', era: 'Kyoto, 1989', category: 'Vintage & Mech', summary: 'Retro grey housing with berry-magenta A/B accents.', deckBg: '#C4C4BC', keyFace: '#E2E1D9', keyBevel: '#96958D', keyText: '#2C2B3B', modifierFace: '#B6B6AD', accentFace: '#9D2256', font: 'mono', radiusPx: 9 },
+
+  // ── iOS Inspired (10) ───────────────────────────────────────────────────────
+  { id: 'ios_light', name: 'iOS Classic Light', era: 'iOS Style', category: 'iOS Inspired', summary: 'Crisp cool silver tray with pure white rounded keys.', deckBg: '#D1D5DB', keyFace: '#FFFFFF', keyBevel: '#9CA3AF', keyText: '#111827', modifierFace: '#ADB5C2', accentFace: '#007AFF', radiusPx: 7 },
+  { id: 'ios_dark', name: 'iOS Classic Dark', era: 'iOS Style', category: 'iOS Inspired', summary: 'Graphite frosted deck with crisp soft-white keys.', deckBg: '#1C1C1E', keyFace: '#4A4A4D', keyBevel: '#121213', keyText: '#FFFFFF', modifierFace: '#2C2C2E', accentFace: '#0A84FF', radiusPx: 7 },
+  { id: 'ios_liquid_light', name: 'iOS Liquid Glass Light', era: 'Liquid Glass', category: 'iOS Inspired', summary: 'Translucent crystalline frosted keys with sky sheen.', deckBg: '#DDE8F5', keyFace: '#FFFFFF', keyBevel: '#A5B8D0', keyText: '#0F172A', modifierFace: '#CBD8EA', accentFace: '#007AFF', glass: true, radiusPx: 12, effect: 'ripple', motion: 'bouncy' },
+  { id: 'ios_liquid_dark', name: 'iOS Liquid Glass Dark', era: 'Liquid Glass', category: 'iOS Inspired', summary: 'Smoked obsidian glass keys with luminous hairline edges.', deckBg: '#0E131F', keyFace: '#28344B', keyBevel: '#090D16', keyText: '#F1F5F9', modifierFace: '#1A2334', accentFace: '#38BDF8', accentText: '#0B1220', glass: true, glow: '#7DD3FC', radiusPx: 12, effect: 'ripple', motion: 'bouncy' },
+  { id: 'imessage_frost', name: 'iMessage Blue Frost', era: 'iOS Style', category: 'iOS Inspired', summary: 'Clean porcelain keys inspired by classic message bubbles.', deckBg: '#DCEBFF', keyFace: '#FFFFFF', keyBevel: '#A4C3E8', keyText: '#0B2447', modifierFace: '#C2D9F5', accentFace: '#1A73E8', radiusPx: 11 },
+  { id: 'titanium_desert', name: 'Desert Titanium', era: 'Pro Finish', category: 'iOS Inspired', summary: 'Warm anodized bronze-sand finish with espresso ink.', deckBg: '#C8B5A0', keyFace: '#EFE7DC', keyBevel: '#9A8670', keyText: '#2A221A', modifierFace: '#B8A28B', accentFace: '#7F5A3B', radiusPx: 9 },
+  { id: 'titanium_natural', name: 'Natural Titanium', era: 'Pro Finish', category: 'iOS Inspired', summary: 'Brushed raw metal neutral tones with graphite keys.', deckBg: '#B8B6B1', keyFace: '#E8E6E1', keyBevel: '#8B8984', keyText: '#1F1F1D', modifierFace: '#A6A49F', accentFace: '#4B5563', radiusPx: 9 },
+  { id: 'rose_gold_air', name: 'Rose Gold Air', era: 'iOS Style', category: 'iOS Inspired', summary: 'Blush anodized aluminum paired with ivory caps.', deckBg: '#E6CEC7', keyFace: '#FCF6F4', keyBevel: '#BE9F96', keyText: '#3A2320', modifierFace: '#D6B8B0', accentFace: '#B76E79', radiusPx: 10 },
+  { id: 'midnight_velvet', name: 'Midnight Velvet', era: 'iOS Style', category: 'iOS Inspired', summary: 'Deep navy-black chassis with subtle indigo reflection.', deckBg: '#121622', keyFace: '#252B3B', keyBevel: '#0A0D14', keyText: '#E8ECF4', modifierFace: '#1B202E', accentFace: '#5E5CE6', radiusPx: 9 },
+  { id: 'dynamic_obsidian', name: 'Dynamic Island', era: 'iOS Style', category: 'iOS Inspired', summary: 'Pure pill-rounded OLED keys with electric blue action.', deckBg: '#08080A', keyFace: '#1E1E22', keyBevel: '#020203', keyText: '#FFFFFF', modifierFace: '#141417', accentFace: '#0A84FF', radiusPx: 14 },
+
+  // ── Android & Material You (10) ─────────────────────────────────────────────
+  { id: 'pixel_porcelain', name: 'Pixel Porcelain', era: 'Material You', category: 'Android & Material', summary: 'Airy warm-white pill caps with slate modifier bars.', deckBg: '#E6E2DA', keyFace: '#FAF9F6', keyBevel: '#BEB9AE', keyText: '#1F1F1F', modifierFace: '#D6D1C7', accentFace: '#3B5F41', radiusPx: 14 },
+  { id: 'pixel_hazel', name: 'Pixel Hazel', era: 'Material You', category: 'Android & Material', summary: 'Soft olive-slate Material You tonal surfaces.', deckBg: '#232824', keyFace: '#343C36', keyBevel: '#151916', keyText: '#E6EFE7', modifierFace: '#2B322C', accentFace: '#89B890', accentText: '#142416', radiusPx: 14 },
+  { id: 'material_sage', name: 'Material Sage', era: 'Dynamic Color', category: 'Android & Material', summary: 'Botanical eucalyptus palette from Android wallpaper themes.', deckBg: '#D4E1D6', keyFace: '#F2F7F3', keyBevel: '#A2B9A6', keyText: '#1B2E20', modifierFace: '#BED2C1', accentFace: '#2F6F4E', radiusPx: 14 },
+  { id: 'material_terracotta', name: 'Material Clay', era: 'Dynamic Color', category: 'Android & Material', summary: 'Earthy sunlit clay keys inspired by Pixel Coral.', deckBg: '#E5CFC6', keyFace: '#FBF4F0', keyBevel: '#B89B8E', keyText: '#3A1F16', modifierFace: '#D5B8AC', accentFace: '#B84A2C', radiusPx: 14 },
+  { id: 'material_cobalt', name: 'Material Cobalt', era: 'Dynamic Color', category: 'Android & Material', summary: 'Crisp Gboard-inspired tonal sky blue keys.', deckBg: '#D4E3FA', keyFace: '#F7FAFF', keyBevel: '#9AB6DE', keyText: '#0F2544', modifierFace: '#B8D0F2', accentFace: '#1B6EF3', radiusPx: 14 },
+  { id: 'material_lavender', name: 'Material Iris', era: 'Dynamic Color', category: 'Android & Material', summary: 'Gentle periwinkle Material 3 surfaces with deep plum key.', deckBg: '#DFD9EC', keyFace: '#F8F6FC', keyBevel: '#AFA5C7', keyText: '#231938', modifierFace: '#CBC1DF', accentFace: '#6750A4', radiusPx: 14 },
+  { id: 'amoled_pitch', name: 'AMOLED Pitch Black', era: 'Battery Saver', category: 'Android & Material', summary: 'True #000000 canvas with crisp hairline outlined keys.', deckBg: '#000000', keyFace: '#141414', keyBevel: '#000000', keyText: '#F5F5F5', modifierFace: '#0B0B0B', accentFace: '#22C55E', accentText: '#052E16', radiusPx: 10 },
+  { id: 'android_slate', name: 'Android Slate', era: 'Gboard Dark', category: 'Android & Material', summary: 'Balanced cool charcoal with soft cyan Enter key.', deckBg: '#1E242B', keyFace: '#313943', keyBevel: '#12161B', keyText: '#EDF2F7', modifierFace: '#262D35', accentFace: '#4FC3F7', accentText: '#082F49', radiusPx: 10 },
+  { id: 'oneplus_red', name: 'OnePlus Alert Red', era: 'OxygenOS', category: 'Android & Material', summary: 'Matte tungsten grey paired with unmistakable alert red.', deckBg: '#161618', keyFace: '#2B2B30', keyBevel: '#0B0B0D', keyText: '#F4F4F5', modifierFace: '#202024', accentFace: '#EB0028', radiusPx: 8 },
+  { id: 'nothing_dot', name: 'Nothing Dot Matrix', era: 'London, 2024', category: 'Android & Material', summary: 'Stark monochrome minimal keys with red accent dot feel.', deckBg: '#EFEFED', keyFace: '#FFFFFF', keyBevel: '#BDBDB9', keyText: '#111111', modifierFace: '#DCDCDA', accentFace: '#D71920', font: 'mono', radiusPx: 16 },
+
+  // ── Samsung Good Lock · Keys Cafe (12) ──────────────────────────────────────
+  { id: 'kc_neon_wave', name: 'Keys Cafe Neon Wave', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Electric cyan-pink splash with fireworks tap effect.', deckBg: '#101022', keyFace: '#1C1D3A', keyBevel: '#090914', keyText: '#7CEEFF', modifierFace: '#2A1842', accentFace: '#FF3E9D', glow: '#38F2FF', effect: 'spark', motion: 'bouncy', trailColor: '#38F2FF', radiusPx: 12 },
+  { id: 'kc_mint_sorbet', name: 'Keys Cafe Mint Sorbet', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Cool pastel mint keys with rippling water effect.', deckBg: '#C8EFE6', keyFace: '#F2FCFA', keyBevel: '#86C9BA', keyText: '#11423A', modifierFace: '#ACE2D5', accentFace: '#0FA38A', effect: 'ripple', motion: 'pop', trailColor: '#0FA38A', radiusPx: 14 },
+  { id: 'kc_bubblegum', name: 'Keys Cafe Bubblegum', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Playful pink pastel caps with jiggle tap motion.', deckBg: '#FFD3E3', keyFace: '#FFF2F7', keyBevel: '#DF95B0', keyText: '#57132D', modifierFace: '#F9B7CF', accentFace: '#E11D74', effect: 'splatter', motion: 'jiggle', trailColor: '#E11D74', radiusPx: 15 },
+  { id: 'kc_sunset_glow', name: 'Keys Cafe Sunset Glow', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Warm apricot & coral twilight palette with pulse rings.', deckBg: '#2E1826', keyFace: '#482438', keyBevel: '#1A0D15', keyText: '#FFE4C4', modifierFace: '#391D2D', accentFace: '#FF6B4A', glow: '#FF8C69', effect: 'pulse', motion: 'bouncy', trailColor: '#FF8C69', radiusPx: 12 },
+  { id: 'kc_lavender_fizz', name: 'Keys Cafe Lavender Fizz', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Dreamy lilac candy keycaps with soft splatter burst.', deckBg: '#E4D4FF', keyFace: '#F9F5FF', keyBevel: '#B398E6', keyText: '#2E1065', modifierFace: '#D0B8FB', accentFace: '#7C3AED', effect: 'splatter', motion: 'pop', trailColor: '#8B5CF6', radiusPx: 15 },
+  { id: 'kc_matcha_cream', name: 'Keys Cafe Matcha Cream', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Soft Japanese matcha latte tones with calm ripple.', deckBg: '#D4DDC5', keyFace: '#F6F8F1', keyBevel: '#A2B08C', keyText: '#2C381F', modifierFace: '#C2CEA9', accentFace: '#65833F', effect: 'ripple', motion: 'classic', trailColor: '#65833F', radiusPx: 13 },
+  { id: 'kc_cotton_candy', name: 'Keys Cafe Cotton Candy', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Sky blue & rose pastel harmony with sparkle burst.', deckBg: '#D5E8FF', keyFace: '#FFF5FA', keyBevel: '#9BBBE0', keyText: '#2B2B52', modifierFace: '#F6D0E4', accentFace: '#EC4899', effect: 'spark', motion: 'jiggle', trailColor: '#38BDF8', radiusPx: 15 },
+  { id: 'kc_hologram_ice', name: 'Keys Cafe Hologram Ice', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Frosted iridescent polycarbonate with cyan edge light.', deckBg: '#DCEEF7', keyFace: '#FFFFFF', keyBevel: '#97C0D6', keyText: '#0C3B54', modifierFace: '#CBE2F0', accentFace: '#0284C7', glass: true, glow: '#38BDF8', effect: 'ripple', motion: 'pop', trailColor: '#0EA5E9', radiusPx: 13 },
+  { id: 'kc_amber_gold', name: 'Keys Cafe Amber Gold', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Obsidian glass deck with sparkling honey-gold sparks.', deckBg: '#19140E', keyFace: '#2D2418', keyBevel: '#0E0B07', keyText: '#FDE68A', modifierFace: '#231C12', accentFace: '#F59E0B', accentText: '#1F1302', glow: '#FBBF24', effect: 'spark', motion: 'bouncy', trailColor: '#FBBF24', radiusPx: 11 },
+  { id: 'kc_cherry_blossom', name: 'Keys Cafe Sakura', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Delicate Tokyo sakura petal pink with warm bark ink.', deckBg: '#F6DDE3', keyFace: '#FFF9FA', keyBevel: '#C99EA8', keyText: '#4A242D', modifierFace: '#EAC2CC', accentFace: '#D14D72', effect: 'pulse', motion: 'pop', trailColor: '#F472B6', radiusPx: 14 },
+  { id: 'kc_aurora', name: 'Keys Cafe Aurora', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: 'Deep arctic night lit by emerald-teal northern ripples.', deckBg: '#0C1C22', keyFace: '#163038', keyBevel: '#071014', keyText: '#A7F3D0', modifierFace: '#12262D', accentFace: '#10B981', accentText: '#052E1E', glow: '#34D399', effect: 'ripple', motion: 'bouncy', trailColor: '#34D399', radiusPx: 12 },
+  { id: 'kc_synthwave', name: 'Keys Cafe Synthwave', era: 'Good Lock', category: 'Samsung Keys Cafe', summary: '80s arcade purple keys with neon magenta fireworks.', deckBg: '#190E2E', keyFace: '#2B1650', keyBevel: '#0F081C', keyText: '#FFD6F7', modifierFace: '#22113F', accentFace: '#FF2A85', glow: '#C084FC', effect: 'spark', motion: 'jiggle', trailColor: '#FF2A85', font: 'mono', radiusPx: 10 },
+
+  // ── Studio, Cyber & Cozy (14) ───────────────────────────────────────────────
+  { id: 'cyberpunk', name: 'Cyberpunk Translucent', era: 'Neo-Tokyo', category: 'Studio & Cyber', summary: 'Smoked polycarbonate keys with cyan & magenta edge glow.', deckBg: '#11141E', keyFace: '#1A2132', keyBevel: '#0A0F1A', keyText: '#A5F3FC', modifierFace: '#21162E', accentFace: '#0E7490', font: 'mono', glass: true, glow: '#22D3EE', effect: 'pulse', motion: 'classic' },
+  { id: 'stealth', name: 'Matte Stealth', era: 'Obsidian Series', category: 'Studio & Cyber', summary: 'Low-sheen obsidian PBT caps with signal orange Enter.', deckBg: '#151517', keyFace: '#26262A', keyBevel: '#0C0C0E', keyText: '#FAFAFA', modifierFace: '#1C1C20', accentFace: '#E65C1C' },
+  { id: 'dracula', name: 'Dracula Pro', era: 'Dev Classic', category: 'Studio & Cyber', summary: 'Iconic twilight purple palette with vivid orchid accents.', deckBg: '#21222C', keyFace: '#2D3040', keyBevel: '#15161D', keyText: '#F8F8F2', modifierFace: '#262835', accentFace: '#BD93F9', accentText: '#1E1F29', font: 'mono' },
+  { id: 'nord_arctic', name: 'Nord Arctic', era: 'Scandi Minimal', category: 'Studio & Cyber', summary: 'Calm glacial blue-grey keys with frost cyan accent.', deckBg: '#2E3440', keyFace: '#3B4252', keyBevel: '#1F242C', keyText: '#ECEFF4', modifierFace: '#343A46', accentFace: '#88C0D0', accentText: '#1F242C' },
+  { id: 'tokyo_night', name: 'Tokyo Night', era: 'Night Coding', category: 'Studio & Cyber', summary: 'Indigo twilight canvas with soft electric blue legends.', deckBg: '#16161E', keyFace: '#24283B', keyBevel: '#0E0E14', keyText: '#C0CAF5', modifierFace: '#1D202F', accentFace: '#7AA2F7', accentText: '#13141C', font: 'mono' },
+  { id: 'catppuccin_mocha', name: 'Catppuccin Mocha', era: 'Soothing Dark', category: 'Studio & Cyber', summary: 'Warm dark cocoa with pastel mauve Return key.', deckBg: '#1E1E2E', keyFace: '#313244', keyBevel: '#11111B', keyText: '#CDD6F4', modifierFace: '#252637', accentFace: '#CBA6F7', accentText: '#1E1E2E', radiusPx: 12 },
+  { id: 'catppuccin_latte', name: 'Catppuccin Latte', era: 'Soothing Light', category: 'Studio & Cyber', summary: 'Creamy sunlit café neutral with vibrant lavender key.', deckBg: '#DCE0E8', keyFace: '#EFF1F5', keyBevel: '#ACB0BE', keyText: '#4C4F69', modifierFace: '#CCD0DA', accentFace: '#8839EF', radiusPx: 12 },
+  { id: 'solarized_sand', name: 'Solarized Sand', era: 'Precision Light', category: 'Studio & Cyber', summary: 'Low-glare warm parchment with teal Return accent.', deckBg: '#EEE8D5', keyFace: '#FDF6E3', keyBevel: '#C4BBA0', keyText: '#586E75', modifierFace: '#E2DBC6', accentFace: '#2AA198', font: 'mono' },
+  { id: 'gruvbox_retro', name: 'Gruvbox Retro', era: 'Analog Warm', category: 'Studio & Cyber', summary: 'Warm sepia dark charcoal with burnt-amber accent.', deckBg: '#282828', keyFace: '#3C3836', keyBevel: '#1A1918', keyText: '#EBDBB2', modifierFace: '#32302F', accentFace: '#D65D0E', font: 'mono' },
+  { id: 'monokai_carbon', name: 'Monokai Carbon', era: 'Editor Icon', category: 'Studio & Cyber', summary: 'Rich matte charcoal with crisp lime-green Enter.', deckBg: '#1D1E1A', keyFace: '#2E2F2A', keyBevel: '#11120F', keyText: '#F8F8F2', modifierFace: '#242521', accentFace: '#A6E22E', accentText: '#1A1B17', font: 'mono' },
+  { id: 'emerald_forest', name: 'Emerald Forest', era: 'Botanical Dark', category: 'Studio & Cyber', summary: 'Deep pine keycaps with luminous moss-gold accent.', deckBg: '#12211C', keyFace: '#1E342D', keyBevel: '#0A1310', keyText: '#E6F4EE', modifierFace: '#172923', accentFace: '#34D399', accentText: '#06261B', font: 'serif' },
+  { id: 'espresso_roast', name: 'Espresso Roast', era: 'Café Study', category: 'Studio & Cyber', summary: 'Roasted walnut tones with oat-milk legends.', deckBg: '#261C17', keyFace: '#3B2C24', keyBevel: '#160F0C', keyText: '#F4EAE0', modifierFace: '#2F221C', accentFace: '#C4814D', accentText: '#1F150E', font: 'serif' },
+  { id: 'paper_ink', name: 'Paper & Ink Minimal', era: 'Editorial', category: 'Studio & Cyber', summary: 'Pure letterpress off-white with sharp black legends.', deckBg: '#EAEAE6', keyFace: '#FCFCFA', keyBevel: '#B8B8B2', keyText: '#141413', modifierFace: '#DCDCD6', accentFace: '#141413', font: 'serif', radiusPx: 6 },
+  { id: 'kyoto_matcha', name: 'Kyoto Tea House', era: 'Artisan Desk', category: 'Studio & Cyber', summary: 'Muted stone ceramic deck with warm bamboo green key.', deckBg: '#CFD4C9', keyFace: '#F1F3ED', keyBevel: '#9EA695', keyText: '#23281F', modifierFace: '#BFC6B6', accentFace: '#4F6D48', font: 'serif', radiusPx: 10 },
+];
+
+export const BUILTIN_SKINS: KeyboardThemeSpec[] = SKIN_SEEDS.map(buildSkinFromSeed);
+
+export const SKIN_CATEGORIES: SkinCategory[] = [
+  'Vintage & Mech',
+  'iOS Inspired',
+  'Android & Material',
+  'Samsung Keys Cafe',
+  'Studio & Cyber',
+  'Custom',
+];
+
+export const KEYBOARD_THEMES: Record<string, KeyboardThemeSpec> = Object.fromEntries(
+  BUILTIN_SKINS.map((skin) => [skin.id, skin]),
+);
+
+// Procedural harmonious palette generator (Theme Studio "Auto-Generate")
+export type AutoThemeMood = 'pastel' | 'neon' | 'vintage' | 'minimal' | 'dark_studio' | 'surprise';
+
+function hslToHex(h: number, s: number, l: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = Math.max(0, Math.min(100, s)) / 100;
+  const lit = Math.max(0, Math.min(100, l)) / 100;
+  const k = (n: number) => (n + hue / 30) % 12;
+  const a = sat * Math.min(lit, 1 - lit);
+  const f = (n: number) => lit - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  const toHex = (v: number) =>
+    Math.round(v * 255)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${toHex(f(0))}${toHex(f(8))}${toHex(f(4))}`;
+}
+
+const ADJECTIVES = ['Velvet', 'Solar', 'Glacier', 'Amber', 'Moss', 'Prism', 'Cloud', 'Cinder', 'Opal', 'Saffron', 'Indigo', 'Drift'];
+const NOUNS = ['Breeze', 'Deck', 'Keycap', 'Pulse', 'Studio', 'Wave', 'Mint', 'Quartz', 'Mist', 'Alloy', 'Loom', 'Spark'];
+
+export function generateHarmoniousTheme(mood: AutoThemeMood = 'surprise'): KeyboardThemeSpec {
+  const chosenMood: Exclude<AutoThemeMood, 'surprise'> =
+    mood === 'surprise'
+      ? (['pastel', 'neon', 'vintage', 'minimal', 'dark_studio'] as const)[
+          Math.floor(Math.random() * 5)
+        ]
+      : mood;
+
+  const baseHue = Math.floor(Math.random() * 360);
+  const accentHue = (baseHue + (Math.random() > 0.5 ? 150 : 38)) % 360;
+  const title = `${ADJECTIVES[Math.floor(Math.random() * ADJECTIVES.length)]} ${NOUNS[Math.floor(Math.random() * NOUNS.length)]}`;
+
+  if (chosenMood === 'pastel') {
+    return buildSkinFromSeed({
+      id: `custom_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+      name: title,
+      era: 'Auto Pastel',
+      category: 'Samsung Keys Cafe',
+      summary: 'Auto-generated soft pastel Keys Cafe palette.',
+      deckBg: hslToHex(baseHue, 58, 86),
+      keyFace: hslToHex(baseHue, 45, 98),
+      keyBevel: hslToHex(baseHue, 36, 70),
+      keyText: hslToHex(baseHue, 42, 18),
+      modifierFace: hslToHex(baseHue, 48, 79),
+      accentFace: hslToHex(accentHue, 74, 52),
+      effect: (['ripple', 'splatter', 'pulse'] as KeysCafeEffect[])[Math.floor(Math.random() * 3)],
+      motion: 'bouncy',
+      trailColor: hslToHex(accentHue, 80, 56),
+      radiusPx: 14,
+    });
+  }
+
+  if (chosenMood === 'neon') {
+    const glowHex = hslToHex(accentHue, 92, 62);
+    return buildSkinFromSeed({
+      id: `custom_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+      name: title,
+      era: 'Auto Neon',
+      category: 'Samsung Keys Cafe',
+      summary: 'Auto-generated luminous cyberpunk deck.',
+      deckBg: hslToHex(baseHue, 36, 9),
+      keyFace: hslToHex(baseHue, 32, 17),
+      keyBevel: hslToHex(baseHue, 38, 5),
+      keyText: hslToHex(accentHue, 88, 84),
+      modifierFace: hslToHex((baseHue + 35) % 360, 34, 14),
+      accentFace: hslToHex(accentHue, 84, 48),
+      font: 'mono',
+      glass: true,
+      glow: glowHex,
+      effect: 'spark',
+      motion: 'jiggle',
+      trailColor: glowHex,
+      radiusPx: 11,
+    });
+  }
+
+  if (chosenMood === 'vintage') {
+    const warmHue = 22 + Math.floor(Math.random() * 32);
+    return buildSkinFromSeed({
+      id: `custom_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+      name: title,
+      era: 'Auto Vintage',
+      category: 'Vintage & Mech',
+      summary: 'Auto-generated warm retro typewriter finish.',
+      deckBg: hslToHex(warmHue, 24, 80),
+      keyFace: hslToHex(warmHue, 34, 94),
+      keyBevel: hslToHex(warmHue, 20, 62),
+      keyText: hslToHex(warmHue, 26, 15),
+      modifierFace: hslToHex(warmHue, 20, 72),
+      accentFace: hslToHex((warmHue + 185) % 360, 62, 42),
+      font: 'serif',
+      effect: 'none',
+      motion: 'classic',
+      radiusPx: 9,
+    });
+  }
+
+  if (chosenMood === 'minimal') {
+    const neutralHue = Math.floor(Math.random() * 360);
+    return buildSkinFromSeed({
+      id: `custom_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+      name: title,
+      era: 'Auto Minimal',
+      category: 'iOS Inspired',
+      summary: 'Auto-generated balanced low-saturation minimalist skin.',
+      deckBg: hslToHex(neutralHue, 10, 88),
+      keyFace: hslToHex(neutralHue, 8, 99),
+      keyBevel: hslToHex(neutralHue, 8, 70),
+      keyText: hslToHex(neutralHue, 14, 12),
+      modifierFace: hslToHex(neutralHue, 10, 80),
+      accentFace: hslToHex(accentHue, 68, 44),
+      font: 'sans',
+      effect: 'ripple',
+      motion: 'classic',
+      radiusPx: 10,
+    });
+  }
+
+  return buildSkinFromSeed({
+    id: `custom_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+    name: title,
+    era: 'Auto Dark',
+    category: 'Studio & Cyber',
+    summary: 'Auto-generated deep matte studio palette.',
+    deckBg: hslToHex(baseHue, 22, 11),
+    keyFace: hslToHex(baseHue, 18, 20),
+    keyBevel: hslToHex(baseHue, 20, 6),
+    keyText: hslToHex(baseHue, 16, 94),
+    modifierFace: hslToHex(baseHue, 18, 15),
+    accentFace: hslToHex(accentHue, 74, 52),
+    font: 'sans',
+    effect: 'pulse',
+    motion: 'pop',
+    trailColor: hslToHex(accentHue, 78, 58),
+    radiusPx: 10,
+  });
+}
 
 export const ACCENT_ALTERNATES: Record<string, string[]> = {
   a: ['á', 'à', 'â', 'ä', 'ã', 'å', 'æ'],
@@ -162,6 +403,10 @@ export const ACCENT_ALTERNATES: Record<string, string[]> = {
   u: ['ú', 'ù', 'û', 'ü', 'ū'],
   y: ['ý', 'ÿ'],
   z: ['ž', 'ź', 'ż'],
+  '0': ['°', '∅'],
+  '1': ['¹', '½', '⅓'],
+  '2': ['²', '⅔'],
+  '3': ['³', '¾'],
   '.': ['…', '·', '•'],
   '-': ['—', '–', '_'],
   '"': ['“', '”', '«', '»'],
@@ -171,11 +416,30 @@ export const ACCENT_ALTERNATES: Record<string, string[]> = {
   '?': ['¿'],
 };
 
-export const QWERTY_ROWS: string[][] = [
-  ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
-  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
-  ['z', 'x', 'c', 'v', 'b', 'n', 'm'],
-];
+export const NUMBER_ROW: string[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+
+export const LETTER_LAYOUTS: Record<KeyboardLayoutVariant, string[][]> = {
+  qwerty: [
+    ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+    ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+    ['z', 'x', 'c', 'v', 'b', 'n', 'm'],
+  ],
+  azerty: [
+    ['a', 'z', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+    ['q', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'm'],
+    ['w', 'x', 'c', 'v', 'b', 'n'],
+  ],
+  qwertz: [
+    ['q', 'w', 'e', 'r', 't', 'z', 'u', 'i', 'o', 'p'],
+    ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+    ['y', 'x', 'c', 'v', 'b', 'n', 'm'],
+  ],
+  dvorak: [
+    ['p', 'y', 'f', 'g', 'c', 'r', 'l'],
+    ['a', 'o', 'e', 'u', 'i', 'd', 'h', 't', 'n', 's'],
+    ['q', 'j', 'k', 'x', 'b', 'm', 'w', 'v', 'z'],
+  ],
+};
 
 export const SYMBOL_ROWS: string[][] = [
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
@@ -189,10 +453,30 @@ export const EXTENDED_ROWS: string[][] = [
   ['%', '©', '®', '™', '✓', '[', ']'],
 ];
 
+export const LAYOUT_OPTIONS: Array<{ id: KeyboardLayoutVariant; label: string }> = [
+  { id: 'qwerty', label: 'QWERTY' },
+  { id: 'azerty', label: 'AZERTY' },
+  { id: 'qwertz', label: 'QWERTZ' },
+  { id: 'dvorak', label: 'Dvorak' },
+];
+
 export const ENTER_ACTION_OPTIONS: Array<{ id: EnterActionType; label: string }> = [
   { id: 'newline', label: 'Newline' },
   { id: 'send', label: 'Send' },
   { id: 'search', label: 'Search' },
   { id: 'done', label: 'Done' },
   { id: 'next', label: 'Next' },
+];
+
+export const QUICK_EMOJIS: string[] = [
+  '😀', '😂', '🥹', '😍', '🤔', '🔥', '✨', '👍', '❤️', '🙏',
+  '🎉', '⚡', '💡', '⌨️', '🚀', '💯', '😎', '🥳', '✅', '🎯',
+  '🤝', '📌', '📝', '🎙️', '☕', '🌟', '💎', '🎨', '🔊', '📱',
+];
+
+export const PRACTICE_SENTENCES: string[] = [
+  'The quick brown fox jumps over the lazy dog while testing every mechanical switch.',
+  'Design is not just what it looks like and feels like; design is how it works.',
+  'TypeCraft brings crisp keycap acoustics, liquid glass skins, and smooth glide typing.',
+  'Remember to test numbers like 1954, 2026, and 1234567890 on both rows.',
 ];

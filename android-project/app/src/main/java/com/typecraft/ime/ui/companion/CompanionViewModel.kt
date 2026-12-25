@@ -53,6 +53,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setTheme(themeId: ThemeId) = viewModelScope.launch { prefsRepo.setTheme(themeId) }
+    fun setSkinId(skinId: String) = viewModelScope.launch { prefsRepo.setSkinId(skinId) }
     fun setSoundProfile(profile: SoundProfile) = viewModelScope.launch { prefsRepo.setSoundProfile(profile) }
     fun setSoundEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setSoundEnabled(enabled) }
     fun setVolume(volume: Float) = viewModelScope.launch { prefsRepo.setVolume(volume) }
