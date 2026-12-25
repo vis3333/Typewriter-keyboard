@@ -49,11 +49,18 @@ jobs:
             python3 scripts/generate_switch_audio.py
           fi
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android 35 SDK & Build Tools
-        run: yes | sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Accept Android SDK licenses & install SDK 35
+        run: |
+          set +o pipefail
+          SDK_DIR="\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=\$SDK_DIR" >> "\$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=\$SDK_DIR" >> "\$GITHUB_ENV"
+          SDKMANAGER="\$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "\$SDKMANAGER" ]; then
+            SDKMANAGER="\$(which sdkmanager)"
+          fi
+          yes | "\$SDKMANAGER" --licenses > /dev/null
+          yes | "\$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
