@@ -64,10 +64,31 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace --no-daemon
+        run: |
+          set -o pipefail
+          gradle assembleDebug --stacktrace --no-daemon 2>&1 | tee /tmp/gradle-debug.log
 
       - name: Build Unsigned Release APK
-        run: gradle assembleRelease --stacktrace --no-daemon
+        run: |
+          set -o pipefail
+          gradle assembleRelease --stacktrace --no-daemon 2>&1 | tee /tmp/gradle-release.log
+
+      - name: Publish Gradle error details to Summary
+        if: failure()
+        run: |
+          {
+            echo "### Gradle Failure Details"
+            for log in /tmp/gradle-debug.log /tmp/gradle-release.log; do
+              if [ -f "$log" ]; then
+                echo "#### $(basename "$log")"
+                echo '```'
+                grep -E "^(e: |> Task .* FAILED|FAILURE:|Caused by:|\* What went wrong:)" "$log" | head -n 40 || true
+                echo "--- Last 50 lines ---"
+                tail -n 50 "$log"
+                echo '```'
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Copy compiled APKs to release-apk directory
         run: |
