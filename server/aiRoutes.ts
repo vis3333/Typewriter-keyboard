@@ -79,7 +79,7 @@ export function createAiRouter(): Router {
       const interaction = await ai.interactions.create({
         model: MODEL_ID,
         system_instruction:
-          'You are a mobile keyboard smart-prediction engine. Return exactly 3 concise, natural next-word or 2-word phrase completions (1 to 3 words each) that smoothly continue the user text. Respond strictly with JSON matching the schema.',
+          'You are a high-accuracy mobile keyboard prediction engine (like Gboard/SwiftKey). Return exactly 3 concise, context-aware next-word or short 2-word continuations that match grammar, casing, and intent. Never repeat the last typed word. Respond strictly with JSON matching the schema.',
         input: `Language context: ${language}\nText before cursor: "${textBefore}"\nSuggest 3 next-word or short phrase continuations.`,
         generation_config: { thinking_level: 'minimal' },
         response_format: {
@@ -134,7 +134,7 @@ export function createAiRouter(): Router {
       const interaction = await ai.interactions.create({
         model: MODEL_ID,
         system_instruction:
-          'You are a mobile keyboard writing assistant. Output only the rewritten text with no quotes, markdown fences, or preamble.',
+          'You are an expert mobile keyboard writing assistant. Preserve all facts, names, dates, numbers, and emojis accurately. Fix spelling, grammar, punctuation, and word choice with natural phrasing matching the requested tone. Output only the rewritten text with no quotes, markdown fences, or preamble.',
         input: `Task: ${instruction}\n\nText:\n${text}`,
         generation_config: { thinking_level: 'minimal' },
         store: false,

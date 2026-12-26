@@ -10,7 +10,10 @@ export type DictationTone = 'natural' | 'casual' | 'professional' | 'concise';
 
 export type WritingAssistAction =
   | 'proofread'
+  | 'fix_grammar'
   | 'formal'
+  | 'friendly'
+  | 'confident'
   | 'casual'
   | 'concise'
   | 'expand'
@@ -436,11 +439,41 @@ function substitutionIsAdjacent(a: string, b: string): boolean {
   return diffs === 1 && adj;
 }
 
+const TRIGRAM_NEXT_WORD_MAP: Record<string, string[]> = {
+  'thank you': ['so', 'for', 'very'],
+  'thanks for': ['the', 'your', 'letting'],
+  'looking forward': ['to', 'for', 'hearing'],
+  'happy birthday': ['to', 'hope', 'have'],
+  'on my': ['way', 'own', 'phone'],
+  'see you': ['soon', 'tomorrow', 'later'],
+  'how are': ['you', 'things', 'they'],
+  'what are': ['you', 'we', 'your'],
+  'let me': ['know', 'check', 'help'],
+  'i am': ['sorry', 'happy', 'working'],
+  'i will': ['be', 'send', 'check'],
+  'i would': ['love', 'like', 'be'],
+  'i have': ['been', 'already', 'not'],
+  'can you': ['please', 'send', 'check'],
+  'could you': ['please', 'send', 'share'],
+  'please let': ['me', 'us', 'him'],
+  'good morning': ['everyone', 'have', 'how'],
+  'good night': ['sleep', 'everyone', 'see'],
+  'have a': ['great', 'good', 'wonderful'],
+  'would love': ['to', 'that', 'it'],
+  'as soon': ['as', 'possible', 'i'],
+  'in the': ['morning', 'next', 'meantime'],
+  'at the': ['moment', 'same', 'end'],
+  'by the': ['way', 'end', 'time'],
+  'made in': ['india', 'the', 'house'],
+  'buy me': ['a', 'some', 'the'],
+};
+
 export function getActiveWordToken(text: string, cursorPos: number): {
   word: string;
   start: number;
   end: number;
   prevWord: string;
+  prevTwoWords: string;
 } {
   const safeCursor = Math.max(0, Math.min(text.length, cursorPos));
   const before = text.slice(0, safeCursor);
@@ -448,12 +481,18 @@ export function getActiveWordToken(text: string, cursorPos: number): {
   const word = match ? match[1] : '';
   const start = safeCursor - word.length;
   const priorText = before.slice(0, start).trimEnd();
-  const prevMatch = priorText.match(/([A-Za-zÀ-ÿ']+)$/);
+  const prevTokens = priorText.match(/([A-Za-zÀ-ÿ']+)/g) ?? [];
+  const prevWord = prevTokens.length > 0 ? prevTokens[prevTokens.length - 1].toLowerCase() : '';
+  const prevTwoWords =
+    prevTokens.length >= 2
+      ? `${prevTokens[prevTokens.length - 2].toLowerCase()} ${prevWord}`
+      : '';
   return {
     word,
     start,
     end: safeCursor,
-    prevWord: prevMatch ? prevMatch[1].toLowerCase() : '',
+    prevWord,
+    prevTwoWords,
   };
 }
 
@@ -499,13 +538,17 @@ export function getWordSuggestions(
     }
   }
 
-  const { word, prevWord } = getActiveWordToken(text, cursorPos);
+  const { word, prevWord, prevTwoWords } = getActiveWordToken(text, cursorPos);
   const lower = word.toLowerCase();
   const freq = options.wordFrequencies ?? {};
   const capNext = Boolean(options.capitalizeNext);
 
   if (!lower) {
-    const nextList = NEXT_WORD_MAP[prevWord] ?? (capNext ? ['I', 'The', 'Good'] : ['the', 'to', 'and']);
+    const trigramList = prevTwoWords ? TRIGRAM_NEXT_WORD_MAP[prevTwoWords] : undefined;
+    const nextList =
+      trigramList ??
+      NEXT_WORD_MAP[prevWord] ??
+      (capNext ? ['I', 'The', 'Good'] : ['the', 'to', 'and']);
     const ranked = [...nextList].sort((a, b) => (freq[b.toLowerCase()] ?? 0) - (freq[a.toLowerCase()] ?? 0));
     const base: SuggestionItem[] = ranked.slice(0, 3).map((w) => ({
       word: capNext ? w[0].toUpperCase() + w.slice(1) : w,
@@ -682,6 +725,31 @@ export function checkSpelling(
   const regex = /\b([A-Za-z']{2,})\b/g;
   let match: RegExpExecArray | null;
 
+  // Flag repeated duplicate words (e.g. "the the")
+  const dupRegex = /\b([A-Za-z]+)\s+\1\b/gi;
+  let dupMatch: RegExpExecArray | null;
+  while ((dupMatch = dupRegex.exec(text)) !== null) {
+    issues.push({
+      word: dupMatch[0],
+      suggestion: dupMatch[1],
+      start: dupMatch.index,
+      end: dupMatch.index + dupMatch[0].length,
+    });
+  }
+
+  // Flag standalone lowercase "i"
+  const lowerIRegex = /(^|[\s([{"'])i(?=[\s.,!?;:)\]}"']|$)/g;
+  let iMatch: RegExpExecArray | null;
+  while ((iMatch = lowerIRegex.exec(text)) !== null) {
+    const pos = iMatch.index + iMatch[1].length;
+    issues.push({
+      word: 'i',
+      suggestion: 'I',
+      start: pos,
+      end: pos + 1,
+    });
+  }
+
   while ((match = regex.exec(text)) !== null) {
     const word = match[1];
     const lower = word.toLowerCase();
@@ -776,20 +844,73 @@ export function decodeSwipePath(
   return bestWord;
 }
 
+export type VoiceCommand =
+  | { type: 'stop' }
+  | { type: 'newline' }
+  | { type: 'paragraph' }
+  | { type: 'delete_last_word' }
+  | { type: 'clear_all' }
+  | { type: 'send' }
+  | { type: 'text'; text: string };
+
+export function parseVoiceCommand(raw: string): VoiceCommand {
+  const normalized = raw.trim().toLowerCase().replace(/[.!?]+$/, '').trim();
+  if (
+    normalized === 'stop listening' ||
+    normalized === 'stop dictation' ||
+    normalized === 'pause listening' ||
+    normalized === 'hands free off'
+  ) {
+    return { type: 'stop' };
+  }
+  if (normalized === 'new line' || normalized === 'next line') {
+    return { type: 'newline' };
+  }
+  if (normalized === 'new paragraph') {
+    return { type: 'paragraph' };
+  }
+  if (
+    normalized === 'scratch that' ||
+    normalized === 'delete that' ||
+    normalized === 'delete last word' ||
+    normalized === 'undo that'
+  ) {
+    return { type: 'delete_last_word' };
+  }
+  if (normalized === 'clear all' || normalized === 'clear text') {
+    return { type: 'clear_all' };
+  }
+  if (normalized === 'send message' || normalized === 'hit enter' || normalized === 'press enter') {
+    return { type: 'send' };
+  }
+  return { type: 'text', text: raw.trim() };
+}
+
 export function cleanDictatedTranscript(raw: string, tone: DictationTone): string {
   let s = raw.trim();
   if (!s) return '';
 
+  // Spoken punctuation conversion
+  s = s
+    .replace(/\b(new paragraph)\b/gi, '\n\n')
+    .replace(/\b(new line|next line)\b/gi, '\n')
+    .replace(/\b(full stop|period)\b/gi, '.')
+    .replace(/\b(comma)\b/gi, ',')
+    .replace(/\b(question mark)\b/gi, '?')
+    .replace(/\b(exclamation mark|exclamation point)\b/gi, '!')
+    .replace(/\b(semicolon)\b/gi, ';')
+    .replace(/\b(colon)\b/gi, ':');
+
   s = s.replace(/\b(um+|uh+|er+|ah+|hmm+|you know|sort of like|kind of like|i mean)\b[,\s]*/gi, ' ');
   s = s.replace(/(^|[.!?]\s+)(so+|like|basically|actually)\s*,?\s+/gi, '$1');
-  s = s.replace(/\s+/g, ' ').trim();
+  s = s.replace(/[ \t]+/g, ' ').replace(/\n /g, '\n').replace(/ \n/g, '\n').trim();
+  s = s.replace(/\b([A-Za-z']+)\b/g, (w) => {
+    const fix = COMMON_TYPOS[w.toLowerCase()];
+    return fix ? matchCase(w, fix) : w;
+  });
   s = s.replace(/\bi\b/g, 'I');
-  s = s.replace(/\bim\b/gi, "I'm");
-  s = s.replace(/\bdont\b/gi, "don't");
-  s = s.replace(/\bcant\b/gi, "can't");
-  s = s.replace(/\bwont\b/gi, "won't");
   s = s.replace(/\s+([.,!?;:])/g, '$1');
-  s = s.replace(/(^|[.!?]\s+)([a-z])/g, (_, prefix: string, ch: string) => prefix + ch.toUpperCase());
+  s = s.replace(/(^|[.!?\n]\s*)([a-z])/g, (_, prefix: string, ch: string) => prefix + ch.toUpperCase());
 
   if (tone === 'casual') {
     s = s.replace(/\bhello\b/gi, 'Hey');
@@ -799,14 +920,14 @@ export function cleanDictatedTranscript(raw: string, tone: DictationTone): strin
     s = s.replace(/\bthanks\b/gi, 'Thank you');
     s = s.replace(/\bgonna\b/gi, 'going to');
     s = s.replace(/\bwanna\b/gi, 'want to');
-    if (!/[.!?]$/.test(s)) s += '.';
+    if (!/[.!?\n]$/.test(s)) s += '.';
   } else if (tone === 'concise') {
     s = s.replace(/\b(just wanted to say that|in order to|at the moment)\b/gi, 'to');
     s = s.replace(/\b(very|really|extremely)\s+/gi, '');
-    s = s.replace(/\s+/g, ' ').trim();
-    if (!/[.!?]$/.test(s)) s += '.';
+    s = s.replace(/[ \t]+/g, ' ').trim();
+    if (!/[.!?\n]$/.test(s)) s += '.';
   } else {
-    if (!/[.!?]$/.test(s)) s += '.';
+    if (!/[.!?\n]$/.test(s)) s += '.';
   }
   return s.trim();
 }
@@ -832,15 +953,19 @@ export function applyWritingAssist(input: string, action: WritingAssistAction): 
     return parts.map((p) => `• ${p}`).join('\n');
   }
 
-  if (action === 'proofread') {
-    let out = text.replace(/[ \t]+/g, ' ').replace(/\s+([.,!?;:])/g, '$1');
+  if (action === 'proofread' || action === 'fix_grammar') {
+    let out = text
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\s+([.,!?;:])/g, '$1')
+      .replace(/([.,!?;:])([A-Za-z])/g, '$1 $2')
+      .replace(/\b([A-Za-z]+)\s+\1\b/gi, '$1');
     out = out.replace(/\b([A-Za-z']+)\b/g, (w) => {
       const fix = COMMON_TYPOS[w.toLowerCase()];
       return fix ? matchCase(w, fix) : w;
     });
     out = out.replace(/\bi\b/g, 'I');
     out = out.replace(/(^|[.!?\n]\s*)([a-z])/g, (_, p: string, c: string) => p + c.toUpperCase());
-    if (!/[.!?]$/.test(out)) out += '.';
+    if (action === 'proofread' && !/[.!?]$/.test(out)) out += '.';
     return out;
   }
 
@@ -863,6 +988,27 @@ export function applyWritingAssist(input: string, action: WritingAssistAction): 
     return out;
   }
 
+  if (action === 'friendly') {
+    let out = applyWritingAssist(text, 'proofread');
+    out = out
+      .replace(/\bHello\b/g, 'Hi there')
+      .replace(/\bPlease let me know\b/gi, 'Let me know whenever you can')
+      .replace(/\.$/, '!');
+    return out;
+  }
+
+  if (action === 'confident') {
+    let out = applyWritingAssist(text, 'proofread');
+    out = out
+      .replace(/\b(just wanted to say that|i think that|maybe|perhaps|sort of|kind of)\s+/gi, '')
+      .replace(/\bsorry to bother you,?\s*/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    out = out.replace(/(^|[.!?]\s+)([a-z])/g, (_, p: string, c: string) => p + c.toUpperCase());
+    if (!/[.!?]$/.test(out)) out += '.';
+    return out;
+  }
+
   if (action === 'casual') {
     let out = text
       .replace(/\bHello\b/g, 'Hey')
@@ -878,6 +1024,7 @@ export function applyWritingAssist(input: string, action: WritingAssistAction): 
   if (action === 'concise') {
     let out = text
       .replace(/\b(very|really|actually|basically|definitely|just wanted to say that|please note that|in order to)\s+/gi, '')
+      .replace(/\b([A-Za-z]+)\s+\1\b/gi, '$1')
       .replace(/\s+/g, ' ')
       .trim();
     out = out.replace(/(^|[.!?]\s+)([a-z])/g, (_, p: string, c: string) => p + c.toUpperCase());
@@ -895,7 +1042,10 @@ export function applyWritingAssist(input: string, action: WritingAssistAction): 
 
 export const WRITING_ASSIST_OPTIONS: Array<{ id: WritingAssistAction; label: string }> = [
   { id: 'proofread', label: 'Proofread' },
+  { id: 'fix_grammar', label: 'Fix Grammar' },
   { id: 'formal', label: 'Formal' },
+  { id: 'friendly', label: 'Friendly' },
+  { id: 'confident', label: 'Confident' },
   { id: 'casual', label: 'Casual' },
   { id: 'concise', label: 'Concise' },
   { id: 'expand', label: 'Expand' },

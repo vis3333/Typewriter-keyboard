@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, Download, Mic, Plus, RotateCcw, Volume2, X } from 'lucide-react';
+import { Check, Coffee, Copy, Download, Heart, Mic, Plus, RotateCcw, Volume2, X } from 'lucide-react';
 import {
   BUILTIN_SKINS,
   DISPLAY_MODE_OPTIONS,
@@ -72,6 +72,7 @@ const TONE_OPTIONS: Array<{ id: DictationTone; label: string }> = [
 const DEFAULT_SETTINGS: KeyboardSettingsState = {
   emojiButtonEnabled: true,
   voiceButtonEnabled: true,
+  handsFreeVoiceEnabled: true,
   aiPredictionsEnabled: true,
   aiWritingAssistEnabled: true,
   emojiSuggestionsEnabled: true,
@@ -171,6 +172,7 @@ export default function App() {
       return DEFAULT_SETTINGS;
     }
   });
+  const [coffeeModalOpen, setCoffeeModalOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -881,6 +883,9 @@ export default function App() {
             <a href="#source" className="transition-colors hover:text-[#171717] whitespace-nowrap shrink-0">
               Source Code
             </a>
+            <a href="#about" className="transition-colors hover:text-[#171717] whitespace-nowrap shrink-0">
+              About
+            </a>
           </nav>
 
           <button
@@ -1220,6 +1225,7 @@ export default function App() {
                 <div className="space-y-2.5">
                   <ToggleRow label="Gboard Full Emoji Button" checked={settings.emojiButtonEnabled} onToggle={() => updateSetting('emojiButtonEnabled', !settings.emojiButtonEnabled)} />
                   <ToggleRow label="Speak-to-Type Mic Button" checked={settings.voiceButtonEnabled} onToggle={() => updateSetting('voiceButtonEnabled', !settings.voiceButtonEnabled)} />
+                  <ToggleRow label="Hands-Free Continuous Voice Typing" checked={settings.handsFreeVoiceEnabled} onToggle={() => updateSetting('handsFreeVoiceEnabled', !settings.handsFreeVoiceEnabled)} />
                   <ToggleRow label="AI Text Predictions" checked={settings.aiPredictionsEnabled} onToggle={() => updateSetting('aiPredictionsEnabled', !settings.aiPredictionsEnabled)} />
                   <ToggleRow label="AI Writing Assist &amp; Translate" checked={settings.aiWritingAssistEnabled} onToggle={() => updateSetting('aiWritingAssistEnabled', !settings.aiWritingAssistEnabled)} />
                   <ToggleRow label="Smart Replies (SwiftKey Style)" checked={settings.smartWritingEnabled} onToggle={() => updateSetting('smartWritingEnabled', !settings.smartWritingEnabled)} />
@@ -1508,14 +1514,109 @@ export default function App() {
 
         <SetupWizardPreview />
         <SourceCodeExplorer onDownloadZip={handleDownloadZip} isExporting={isExporting} />
+
+        {/* About & Support Section */}
+        <section id="about" className="border-t border-[#171717]/10 bg-white py-14 sm:py-16">
+          <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col justify-between gap-6 rounded-2xl border border-[#171717]/10 bg-[#FAF8F5] p-6 sm:flex-row sm:items-center sm:p-8">
+              <div className="max-w-xl">
+                <p className="text-xs font-medium tracking-wide text-[#57534E]">
+                  About TypeCraft IME · v2.0
+                </p>
+                <h2
+                  className="mt-1.5 text-2xl font-semibold tracking-tight text-[#171717] sm:text-3xl"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
+                  Crafted by Vishal Rana
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-[#57534E]">
+                  A tactile mechanical typewriter &amp; smart hybrid keyboard built for Android with
+                  full emoji search, hands-free voice typing, accurate predictions, and writing assistance.
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#171717]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Heart className="h-3.5 w-3.5 text-[#B92B27]" strokeWidth={2.2} />
+                    <span>Developer: Vishal Rana</span>
+                  </span>
+                  <span aria-hidden="true" className="text-[#171717]/25">|</span>
+                  <span>Made in India 🇮🇳</span>
+                </div>
+              </div>
+
+              <div className="flex flex-col items-start gap-2 sm:items-end">
+                <button
+                  type="button"
+                  onClick={() => setCoffeeModalOpen(true)}
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#FFDD00] px-5 text-sm font-semibold text-[#171717] shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer whitespace-nowrap"
+                >
+                  <Coffee className="h-4 w-4" strokeWidth={2.2} />
+                  <span>Buy Me a Coffee</span>
+                </button>
+                <span className="text-[11px] text-[#57534E]">
+                  Payment option coming soon
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
+
+      {coffeeModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="coffee-modal-title"
+          onClick={() => setCoffeeModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#171717]/10 bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFDD00] text-[#171717]">
+                  <Coffee className="h-5 w-5" strokeWidth={2.2} />
+                </span>
+                <div>
+                  <h3 id="coffee-modal-title" className="text-base font-semibold text-[#171717]">
+                    Buy Me a Coffee
+                  </h3>
+                  <p className="text-xs text-[#57534E]">Support Vishal Rana · Made in India 🇮🇳</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCoffeeModalOpen(false)}
+                aria-label="Close Buy Me a Coffee dialog"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#57534E] hover:bg-[#F4F2EE] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-4 text-sm leading-relaxed text-[#44403C]">
+              Thank you for wanting to support TypeCraft IME! Payment options (UPI / Buy Me a Coffee /
+              card checkout) will be added here soon.
+            </p>
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setCoffeeModalOpen(false)}
+                className="h-9 rounded-lg bg-[#171717] px-4 text-xs font-semibold text-white hover:bg-[#2A2A2A] cursor-pointer"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {floatingBubble && (
         <button
           type="button"
           onClick={handleQuickDictateBubble}
           aria-label="Floating dictation bubble"
-          title="QuillFlow Floating Dictation Bubble — click to run smart cleanup dictation"
+          title="Hands-Free Dictation Bubble — click to speak to type"
           className="fixed bottom-5 right-5 z-40 flex h-13 w-13 items-center justify-center rounded-full bg-[#B92B27] text-white shadow-xl transition-transform hover:scale-105 active:scale-95 cursor-pointer"
         >
           <Mic className="h-5 w-5" strokeWidth={2.2} />
@@ -1524,14 +1625,24 @@ export default function App() {
 
       <footer className="border-t border-[#171717]/10 py-8">
         <div className="mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-3 px-4 text-xs text-[#57534E] sm:flex-row sm:px-6 lg:px-8">
-          <span>TypeCraft IME · {allSkins.length} skins · Kotlin 2.0 · Jetpack Compose · API 26–35</span>
-          <button
-            type="button"
-            onClick={handleDownloadZip}
-            className="font-medium text-[#171717] underline underline-offset-4 hover:text-[#B92B27] cursor-pointer"
-          >
-            Export TypeCraftIME-Android-Project.zip
-          </button>
+          <span>TypeCraft IME · Built by Vishal Rana · Made in India 🇮🇳</span>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setCoffeeModalOpen(true)}
+              className="inline-flex items-center gap-1.5 font-medium text-[#171717] hover:text-[#B92B27] cursor-pointer"
+            >
+              <Coffee className="h-3.5 w-3.5" strokeWidth={2.2} />
+              <span>Buy Me a Coffee</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadZip}
+              className="font-medium text-[#171717] underline underline-offset-4 hover:text-[#B92B27] cursor-pointer"
+            >
+              Export TypeCraftIME-Android-Project.zip
+            </button>
+          </div>
         </div>
       </footer>
     </div>

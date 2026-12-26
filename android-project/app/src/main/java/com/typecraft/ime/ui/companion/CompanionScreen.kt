@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +38,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -74,6 +76,7 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
     var draftAccentHex by remember { mutableStateOf("#38BDF8") }
     var draftTextHex by remember { mutableStateOf("#F1F5F9") }
     var draftRadius by remember { mutableIntStateOf(11) }
+    var showCoffeeDialog by remember { mutableStateOf(false) }
 
     val paperBg = Color(0xFFFBF9F3)
     val ink = Color(0xFF171717)
@@ -122,7 +125,7 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
             )
         }
 
-        // Top Navigation Tabs: Setup & Test | Settings | Theme Studio
+        // Top Navigation Tabs: Setup | Settings | Themes | About
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -132,7 +135,7 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            listOf("Setup & Test", "Settings", "Theme Studio").forEachIndexed { idx, label ->
+            listOf("Setup", "Settings", "Themes", "About").forEachIndexed { idx, label ->
                 val selected = activeTab == idx
                 Box(
                     modifier = Modifier
@@ -601,7 +604,98 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
                     }
                 }
             }
+
+            3 -> {
+                // About & Support Card
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .border(1.dp, hairline, RoundedCornerShape(16.dp))
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "TypeCraft IME",
+                        fontSize = 22.sp,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ink,
+                    )
+                    Text(
+                        text = "Version 2.0 · Mechanical typewriter & smart hybrid keyboard with full emoji picker, hands-free voice typing, accurate auto-correction, and writing assistance.",
+                        fontSize = 13.sp,
+                        color = muted,
+                        lineHeight = 19.sp,
+                    )
+                    HorizontalDivider(color = hairline)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Developer", fontSize = 13.sp, color = muted)
+                            Text("Vishal Rana", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Origin", fontSize = 13.sp, color = muted)
+                            Text("Made in India 🇮🇳", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Built-in Skins", fontSize = 13.sp, color = muted)
+                            Text("${KeyboardThemes.all.size} + Custom", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink)
+                        }
+                    }
+                    HorizontalDivider(color = hairline)
+                    Button(
+                        onClick = { showCoffeeDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFFFDD00),
+                            contentColor = ink,
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(
+                            text = "☕  Buy Me a Coffee",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Text(
+                        text = "Payment option coming soon — thank you for your support!",
+                        fontSize = 11.sp,
+                        color = muted,
+                    )
+                }
+            }
         }
+    }
+
+    if (showCoffeeDialog) {
+        AlertDialog(
+            onDismissRequest = { showCoffeeDialog = false },
+            title = { Text("Buy Me a Coffee", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Text(
+                    "Thank you for supporting Vishal Rana (Made in India 🇮🇳)! Payment options (UPI / Buy Me a Coffee) will be added in an upcoming update.",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showCoffeeDialog = false }) {
+                    Text("Got it", color = crimson, fontWeight = FontWeight.SemiBold)
+                }
+            },
+        )
     }
 }
 

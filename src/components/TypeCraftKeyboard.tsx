@@ -58,6 +58,7 @@ import {
   cleanDictatedTranscript,
   decodeSwipePath,
   detectClipboardChipKind,
+  parseVoiceCommand,
   getWordSuggestions,
 } from '../engine/textIntelligence';
 import { AiAssistMode, fetchAiCleanupDictation, fetchAiPredictions } from '../engine/aiClient';
@@ -242,9 +243,11 @@ export function TypeCraftKeyboard({
   const onBackspaceRef = useRef(onBackspace);
   onBackspaceRef.current = onBackspace;
 
+  const handsFreeWantedRef = useRef<boolean>(false);
   const {
     emojiButtonEnabled,
     voiceButtonEnabled,
+    handsFreeVoiceEnabled,
     aiPredictionsEnabled,
     aiWritingAssistEnabled,
     emojiSuggestionsEnabled,
@@ -504,12 +507,25 @@ export function TypeCraftKeyboard({
     playFeedback('backspace');
   };
 
-  // Real Web Speech API Dictation with interim preview + optional Gemini AI Cleanup
+  // Real Web Speech API Dictation with continuous Hands-Free mode, voice commands & optional AI Cleanup
+  const stopVoiceDictation = useCallback(() => {
+    handsFreeWantedRef.current = false;
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore stop errors
+      }
+      recognitionRef.current = null;
+    }
+    setIsListening(false);
+    setInterimTranscript('');
+  }, []);
+
   const toggleVoiceDictation = useCallback(() => {
-    if (isListening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setIsListening(false);
-      setInterimTranscript('');
+    if (isListening) {
+      stopVoiceDictation();
+      onNotify('Voice dictation stopped');
       return;
     }
 
@@ -524,83 +540,143 @@ export function TypeCraftKeyboard({
       return;
     }
 
-    try {
-      const rec = new SpeechRec();
-      rec.lang =
-        secondaryLang === 'es'
-          ? 'es-ES'
-          : secondaryLang === 'fr'
-            ? 'fr-FR'
-            : secondaryLang === 'de'
-              ? 'de-DE'
-              : secondaryLang === 'pt'
-                ? 'pt-BR'
-                : 'en-US';
-      rec.interimResults = true;
-      rec.continuous = false;
-      rec.onresult = (ev) => {
-        const results = ev.results;
-        let finalText = '';
-        let interim = '';
-        for (let i = 0; i < results.length; i += 1) {
-          const item = results[i] as unknown as { isFinal?: boolean; 0?: { transcript: string } };
-          const text = item?.[0]?.transcript ?? '';
-          if (item?.isFinal) finalText += text;
-          else interim += text;
-        }
-        setInterimTranscript(interim);
+    const startSession = () => {
+      try {
+        const rec = new SpeechRec();
+        rec.lang =
+          secondaryLang === 'es'
+            ? 'es-ES'
+            : secondaryLang === 'fr'
+              ? 'fr-FR'
+              : secondaryLang === 'de'
+                ? 'de-DE'
+                : secondaryLang === 'pt'
+                  ? 'pt-BR'
+                  : 'en-US';
+        rec.interimResults = true;
+        rec.continuous = handsFreeWantedRef.current;
 
-        if (finalText.trim()) {
-          setInterimTranscript('');
-          const raw = finalText.trim();
-          const prefix = cursorPos > 0 && !/[\s\n]/.test(currentText[cursorPos - 1]) ? ' ' : '';
-          if (aiWritingAssistEnabled) {
-            fetchAiCleanupDictation(raw, dictationTone)
-              .then((cleaned) => {
-                onCommitText(prefix + cleaned + ' ');
-                onNotify(`AI cleaned dictation (${dictationTone})`);
-              })
-              .catch(() => {
-                const cleaned = cleanDictatedTranscript(raw, dictationTone);
-                onCommitText(prefix + cleaned + ' ');
-                onNotify(`Dictated (${dictationTone} · offline cleanup)`);
-              });
-          } else {
-            const cleaned = cleanDictatedTranscript(raw, dictationTone);
-            onCommitText(prefix + cleaned + ' ');
-            onNotify(`Dictated (${dictationTone})`);
+        rec.onresult = (ev) => {
+          const results = ev.results;
+          let finalText = '';
+          let interim = '';
+          for (let i = (ev as unknown as { resultIndex?: number }).resultIndex ?? 0; i < results.length; i += 1) {
+            const item = results[i] as unknown as { isFinal?: boolean; 0?: { transcript: string } };
+            const text = item?.[0]?.transcript ?? '';
+            if (item?.isFinal) finalText += text;
+            else interim += text;
           }
-        }
-      };
-      rec.onerror = (ev) => {
-        setIsListening(false);
+          setInterimTranscript(interim);
+
+          if (finalText.trim()) {
+            setInterimTranscript('');
+            const cmd = parseVoiceCommand(finalText);
+            if (cmd.type === 'stop') {
+              stopVoiceDictation();
+              onNotify('Hands-free typing paused');
+              return;
+            }
+            if (cmd.type === 'newline') {
+              onCommitText('\n');
+              return;
+            }
+            if (cmd.type === 'paragraph') {
+              onCommitText('\n\n');
+              return;
+            }
+            if (cmd.type === 'delete_last_word') {
+              const before = currentText.slice(0, cursorPos).trimEnd();
+              const idx = Math.max(before.lastIndexOf(' '), before.lastIndexOf('\n'));
+              const delCount = before.length - (idx + 1) + (cursorPos - before.length);
+              for (let k = 0; k < Math.max(1, delCount); k += 1) onBackspaceRef.current();
+              onNotify('Deleted last word');
+              return;
+            }
+            if (cmd.type === 'clear_all') {
+              onSelectAll();
+              onBackspaceRef.current();
+              onNotify('Cleared text');
+              return;
+            }
+            if (cmd.type === 'send') {
+              onEnterAction();
+              return;
+            }
+
+            const raw = cmd.text;
+            const prefix = cursorPos > 0 && !/[\s\n]/.test(currentText[cursorPos - 1]) ? ' ' : '';
+            if (aiWritingAssistEnabled) {
+              fetchAiCleanupDictation(raw, dictationTone)
+                .then((cleaned) => {
+                  onCommitText(prefix + cleaned + ' ');
+                  onNotify(handsFreeWantedRef.current ? `Hands-free · AI cleaned (${dictationTone})` : `AI cleaned dictation (${dictationTone})`);
+                })
+                .catch(() => {
+                  const cleaned = cleanDictatedTranscript(raw, dictationTone);
+                  onCommitText(prefix + cleaned + ' ');
+                  onNotify(`Dictated (${dictationTone} · offline cleanup)`);
+                });
+            } else {
+              const cleaned = cleanDictatedTranscript(raw, dictationTone);
+              onCommitText(prefix + cleaned + ' ');
+              onNotify(handsFreeWantedRef.current ? `Hands-free (${dictationTone})` : `Dictated (${dictationTone})`);
+            }
+          }
+        };
+
+        rec.onerror = (ev) => {
+          const err = ev.error ?? 'mic unavailable';
+          if (handsFreeWantedRef.current && (err === 'no-speech' || err === 'aborted')) {
+            return;
+          }
+          stopVoiceDictation();
+          onNotify(`Dictation error: ${err}`);
+        };
+
+        rec.onend = () => {
+          if (handsFreeWantedRef.current) {
+            window.setTimeout(() => {
+              if (handsFreeWantedRef.current) startSession();
+            }, 220);
+          } else {
+            setIsListening(false);
+            setInterimTranscript('');
+          }
+        };
+
+        recognitionRef.current = rec;
+        setIsListening(true);
         setInterimTranscript('');
-        onNotify(`Dictation error: ${ev.error ?? 'mic unavailable'}`);
-      };
-      rec.onend = () => {
-        setIsListening(false);
-        setInterimTranscript('');
-      };
-      recognitionRef.current = rec;
-      setIsListening(true);
-      setInterimTranscript('');
-      rec.start();
-      onNotify(whisperMode ? 'Whisper dictation listening...' : 'Listening — speak to type...');
-    } catch {
-      setIsListening(false);
-      setInterimTranscript('');
-      onNotify('Unable to start microphone in this browser');
-    }
+        rec.start();
+      } catch {
+        stopVoiceDictation();
+        onNotify('Unable to start microphone in this browser');
+      }
+    };
+
+    handsFreeWantedRef.current = handsFreeVoiceEnabled;
+    startSession();
+    onNotify(
+      handsFreeVoiceEnabled
+        ? 'Hands-free active — say "stop listening" to pause'
+        : whisperMode
+          ? 'Whisper dictation listening...'
+          : 'Listening — speak to type...',
+    );
   }, [
     isListening,
+    handsFreeVoiceEnabled,
     dictationTone,
     secondaryLang,
     cursorPos,
     currentText,
     onCommitText,
+    onSelectAll,
+    onEnterAction,
     onNotify,
     whisperMode,
     aiWritingAssistEnabled,
+    stopVoiceDictation,
   ]);
 
   const triggerSpaceLongPressAction = useCallback(() => {
@@ -1240,28 +1316,47 @@ export function TypeCraftKeyboard({
         )}
       </div>
 
-      {/* Live Speak-to-Type Listening Banner */}
+      {/* Live Speak-to-Type & Hands-Free Listening Banner */}
       {isListening && (
         <div
-          className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
+          className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-xs"
           style={{
             backgroundColor: '#DC2626',
             color: '#FFFFFF',
           }}
         >
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="flex min-w-0 flex-1 items-center gap-2">
             <span className="h-2 w-2 shrink-0 rounded-full bg-white animate-pulse" />
             <span className="truncate font-medium">
-              {interimTranscript || 'Listening — speak now to type...'}
+              {interimTranscript ||
+                (handsFreeVoiceEnabled
+                  ? 'Hands-free on — try "new line", "period", "scratch that", or "stop listening"'
+                  : 'Listening — speak now to type...')}
             </span>
           </span>
-          <button
-            type="button"
-            onClick={toggleVoiceDictation}
-            className="shrink-0 rounded-md bg-white/20 px-2 py-0.5 text-[11px] font-semibold cursor-pointer"
-          >
-            Stop
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !handsFreeVoiceEnabled;
+                handsFreeWantedRef.current = next;
+                onUpdateSetting('handsFreeVoiceEnabled', next);
+                onNotify(next ? 'Hands-free continuous mode ON' : 'Single-shot dictation mode');
+              }}
+              className={`rounded-md px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                handsFreeVoiceEnabled ? 'bg-white text-[#B91C1C]' : 'bg-white/20 text-white'
+              }`}
+            >
+              {handsFreeVoiceEnabled ? 'Hands-Free ON' : 'Hands-Free OFF'}
+            </button>
+            <button
+              type="button"
+              onClick={stopVoiceDictation}
+              className="shrink-0 rounded-md bg-white/20 px-2 py-0.5 text-[11px] font-semibold cursor-pointer"
+            >
+              Stop
+            </button>
+          </div>
         </div>
       )}
 

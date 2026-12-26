@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.typecraft.ime.audio.KeyAudioKind
+import com.typecraft.ime.data.EmojiCatalog
 import com.typecraft.ime.data.KeyboardSettings
 import com.typecraft.ime.model.ClipboardEntry
 import com.typecraft.ime.model.DisplayMode
@@ -697,68 +698,17 @@ fun TypeCraftKeyboardView(
                 val recentList = remember(settings.recentEmojis) {
                     settings.recentEmojis.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 }
-                val emojiCatalog = remember {
-                    listOf(
-                        Triple("😀", "Smileys", "grin happy smile"),
-                        Triple("😄", "Smileys", "smile happy joy"),
-                        Triple("😂", "Smileys", "laugh cry lol funny"),
-                        Triple("🤣", "Smileys", "rofl laugh hilarious"),
-                        Triple("😊", "Smileys", "blush warm happy"),
-                        Triple("😍", "Smileys", "love heart eyes"),
-                        Triple("😎", "Smileys", "cool shades"),
-                        Triple("🤔", "Smileys", "think hmm idea"),
-                        Triple("😢", "Smileys", "sad cry tear"),
-                        Triple("😭", "Smileys", "sob cry"),
-                        Triple("😮", "Smileys", "wow surprise"),
-                        Triple("🥳", "Smileys", "party celebrate"),
-                        Triple("😴", "Smileys", "sleep tired"),
-                        Triple("😇", "Smileys", "angel innocent"),
-                        Triple("🤩", "Smileys", "star struck wow"),
-                        Triple("🙏", "Gestures", "thanks please pray"),
-                        Triple("👍", "Gestures", "ok good yes thumbs up"),
-                        Triple("👎", "Gestures", "no bad thumbs down"),
-                        Triple("👏", "Gestures", "clap applause"),
-                        Triple("🙌", "Gestures", "hooray praise"),
-                        Triple("👌", "Gestures", "ok perfect"),
-                        Triple("👋", "Gestures", "hi hello wave bye"),
-                        Triple("🤝", "Gestures", "handshake deal"),
-                        Triple("💪", "Gestures", "strong flex"),
-                        Triple("✌️", "Gestures", "peace victory"),
-                        Triple("❤️", "Hearts", "love red heart"),
-                        Triple("🧡", "Hearts", "orange heart"),
-                        Triple("💛", "Hearts", "yellow heart"),
-                        Triple("💚", "Hearts", "green heart"),
-                        Triple("💙", "Hearts", "blue heart"),
-                        Triple("💜", "Hearts", "purple heart"),
-                        Triple("🖤", "Hearts", "black heart"),
-                        Triple("🤍", "Hearts", "white heart"),
-                        Triple("💯", "Hearts", "100 perfect"),
-                        Triple("🔥", "Objects", "fire hot lit"),
-                        Triple("✨", "Objects", "sparkle magic clean"),
-                        Triple("🎉", "Objects", "party confetti celebrate"),
-                        Triple("🚀", "Objects", "rocket launch fast"),
-                        Triple("⚡", "Objects", "lightning fast zap"),
-                        Triple("💡", "Objects", "idea bulb light"),
-                        Triple("⌨️", "Objects", "keyboard type mechanical"),
-                        Triple("🎵", "Objects", "music song"),
-                        Triple("☕", "Objects", "coffee drink morning"),
-                        Triple("⭐", "Objects", "star favorite"),
-                        Triple("☀️", "Objects", "sun bright day"),
-                        Triple("🌙", "Objects", "moon night"),
-                        Triple("✅", "Objects", "check done yes"),
-                        Triple("📌", "Objects", "pin save"),
-                    )
-                }
-                val emojiTabs = listOf("Recent", "Smileys", "Gestures", "Hearts", "Objects", "Kaomoji")
+                val emojiCatalog = EmojiCatalog.all
+                val emojiTabs = EmojiCatalog.tabs
                 val visibleItems = remember(selectedEmojiCat, emojiSearch, recentList) {
                     val q = emojiSearch.trim().lowercase()
                     when {
                         q.isNotEmpty() -> emojiCatalog
-                            .filter { it.first.contains(q) || it.third.contains(q) || it.second.lowercase().contains(q) }
-                            .map { it.first }
+                            .filter { it.glyph.contains(q) || it.keywords.contains(q) || it.category.lowercase().contains(q) }
+                            .map { it.glyph }
                         selectedEmojiCat == "Recent" -> recentList
                         selectedEmojiCat == "Kaomoji" -> WritingAssistEngine.kaomojiList
-                        else -> emojiCatalog.filter { it.second == selectedEmojiCat }.map { it.first }
+                        else -> emojiCatalog.filter { it.category == selectedEmojiCat }.map { it.glyph }
                     }
                 }
 

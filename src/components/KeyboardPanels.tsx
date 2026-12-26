@@ -20,9 +20,6 @@ import {
 } from 'lucide-react';
 import {
   DISPLAY_MODE_OPTIONS,
-  EMOJI_CATALOG,
-  EMOJI_CATEGORIES,
-  EmojiCategoryId,
   FANCY_SYMBOLS,
   KAOMOJI_LIST,
   KeyboardDisplayMode,
@@ -34,6 +31,13 @@ import {
   SettingsLongPressKey,
   SpaceLongPressAction,
 } from '../data/keyboardData';
+import {
+  EMOJI_CATEGORIES,
+  EmojiCategoryId,
+  FULL_EMOJI_CATALOG,
+  SKIN_TONES,
+  applySkinTone,
+} from '../data/emojiLibrary';
 import { WRITING_ASSIST_OPTIONS, WritingAssistAction } from '../engine/textIntelligence';
 import { AiAssistMode } from '../engine/aiClient';
 
@@ -46,6 +50,7 @@ export interface ClipboardItem {
 export interface KeyboardSettingsState {
   emojiButtonEnabled: boolean;
   voiceButtonEnabled: boolean;
+  handsFreeVoiceEnabled: boolean;
   aiPredictionsEnabled: boolean;
   aiWritingAssistEnabled: boolean;
   emojiSuggestionsEnabled: boolean;
@@ -97,6 +102,7 @@ export function KeyboardSettingsPanel({
   const toggleItems: Array<{ key: keyof KeyboardSettingsState; label: string }> = [
     { key: 'emojiButtonEnabled', label: 'Gboard Emoji Key' },
     { key: 'voiceButtonEnabled', label: 'Speak to Type Mic' },
+    { key: 'handsFreeVoiceEnabled', label: 'Hands-Free Typing' },
     { key: 'aiPredictionsEnabled', label: 'AI Predictions' },
     { key: 'aiWritingAssistEnabled', label: 'AI Writing Assist' },
     { key: 'smartWritingEnabled', label: 'Smart Replies' },
@@ -677,19 +683,25 @@ export function EmojiKaomojiPanel({
   const [tab, setTab] = useState<'emoji' | 'kaomoji' | 'symbols'>('emoji');
   const [category, setCategory] = useState<EmojiCategoryId>('smileys');
   const [query, setQuery] = useState('');
+  const [skinTone, setSkinTone] = useState('');
 
   const filteredEmojis = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q) {
-      return EMOJI_CATALOG.filter(
-        (e) => e.name.includes(q) || e.keywords.some((k) => k.includes(q)),
-      ).map((e) => e.char);
+      return FULL_EMOJI_CATALOG.filter(
+        (e) =>
+          e.name.includes(q) ||
+          e.category.includes(q) ||
+          e.keywords.some((k) => k.includes(q)),
+      ).map((e) => applySkinTone(e, skinTone));
     }
     if (category === 'recent') {
       return recentEmojis;
     }
-    return EMOJI_CATALOG.filter((e) => e.category === category).map((e) => e.char);
-  }, [category, query, recentEmojis]);
+    return FULL_EMOJI_CATALOG.filter((e) => e.category === category).map((e) =>
+      applySkinTone(e, skinTone),
+    );
+  }, [category, query, recentEmojis, skinTone]);
 
   return (
     <div
@@ -699,7 +711,7 @@ export function EmojiKaomojiPanel({
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex gap-1">
           {([
-            { id: 'emoji', label: 'Emoji' },
+            { id: 'emoji', label: `Emoji (${FULL_EMOJI_CATALOG.length})` },
             { id: 'kaomoji', label: 'Kaomoji' },
             { id: 'symbols', label: 'Symbols' },
           ] as const).map((t) => (
@@ -707,7 +719,7 @@ export function EmojiKaomojiPanel({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className="h-7 rounded-md px-2.5 text-[11px] font-medium cursor-pointer"
+              className="h-7 rounded-md px-2.5 text-[11px] font-medium cursor-pointer whitespace-nowrap"
               style={{
                 backgroundColor: tab === t.id ? theme.accentFace : 'rgba(128,128,128,0.14)',
                 color: tab === t.id ? theme.accentText : theme.toolbarText,
@@ -719,21 +731,31 @@ export function EmojiKaomojiPanel({
         </div>
 
         {tab === 'emoji' && (
-          <div className="relative min-w-0 flex-1 max-w-[240px]">
+          <div className="relative min-w-0 flex-1 max-w-[260px]">
             <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-55" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search emoji..."
+              placeholder="Search all emojis..."
               aria-label="Search emoji"
-              className="h-7 w-full rounded-lg border pl-7 pr-2 text-[11px] focus:outline-none"
+              className="h-7 w-full rounded-lg border pl-7 pr-6 text-[11px] focus:outline-none"
               style={{
                 backgroundColor: theme.keyFace,
                 color: theme.keyText,
                 borderColor: theme.toolbarBorder,
               }}
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear emoji search"
+                className="absolute right-1.5 top-1/2 flex h-4 w-4 -translate-y-1/2 items-center justify-center rounded-full opacity-65 hover:opacity-100 cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
           </div>
         )}
 
@@ -744,41 +766,68 @@ export function EmojiKaomojiPanel({
 
       {tab === 'emoji' && (
         <>
-          {!query && (
-            <div className="mb-2 flex items-center gap-1 overflow-x-auto pb-0.5">
-              {EMOJI_CATEGORIES.map((cat) => {
-                const active = category === cat.id;
+          <div className="mb-2 flex items-center justify-between gap-2">
+            {!query ? (
+              <div className="studio-scroll flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pb-0.5">
+                {EMOJI_CATEGORIES.map((cat) => {
+                  const active = category === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategory(cat.id)}
+                      title={cat.label}
+                      aria-label={cat.label}
+                      className="flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-medium cursor-pointer"
+                      style={{
+                        backgroundColor: active ? `${theme.accentFace}24` : 'transparent',
+                        color: active ? theme.accentFace : theme.toolbarMuted,
+                        borderBottom: active ? `2px solid ${theme.accentFace}` : '2px solid transparent',
+                      }}
+                    >
+                      <span className="text-sm">{cat.icon}</span>
+                      <span className="hidden md:inline">{cat.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <span className="text-[11px]" style={{ color: theme.toolbarMuted }}>
+                {filteredEmojis.length} matches for &ldquo;{query.trim()}&rdquo;
+              </span>
+            )}
+
+            <div className="hidden shrink-0 items-center gap-0.5 rounded-lg px-1 py-0.5 sm:flex" style={{ backgroundColor: 'rgba(128,128,128,0.1)' }} aria-label="Skin tone selector">
+              {SKIN_TONES.map((tone) => {
+                const active = skinTone === tone.modifier;
                 return (
                   <button
-                    key={cat.id}
+                    key={tone.id}
                     type="button"
-                    onClick={() => setCategory(cat.id)}
-                    title={cat.label}
-                    aria-label={cat.label}
-                    className="flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-medium cursor-pointer"
+                    onClick={() => setSkinTone(tone.modifier)}
+                    title={`Skin tone: ${tone.label}`}
+                    aria-label={`Skin tone ${tone.label}`}
+                    className="flex h-6 w-6 items-center justify-center rounded text-sm transition-transform hover:scale-110 cursor-pointer"
                     style={{
-                      backgroundColor: active ? `${theme.accentFace}24` : 'transparent',
-                      color: active ? theme.accentFace : theme.toolbarMuted,
-                      borderBottom: active ? `2px solid ${theme.accentFace}` : '2px solid transparent',
+                      backgroundColor: active ? `${theme.accentFace}30` : 'transparent',
                     }}
                   >
-                    <span className="text-sm">{cat.icon}</span>
-                    <span className="hidden sm:inline">{cat.label}</span>
+                    {tone.sample}
                   </button>
                 );
               })}
             </div>
-          )}
+          </div>
 
           {filteredEmojis.length === 0 ? (
             <p className="py-5 text-center text-[11px]" style={{ color: theme.toolbarMuted }}>
               {category === 'recent' ? 'Tap any emoji to save it here in Recents.' : 'No matching emoji found.'}
             </p>
           ) : (
-            <div className="studio-scroll grid max-h-40 grid-cols-8 gap-1 overflow-y-auto pr-0.5 sm:grid-cols-10">
-              {filteredEmojis.map((em) => (
+            <div className="studio-scroll grid max-h-52 grid-cols-8 gap-1 overflow-y-auto pr-0.5 sm:grid-cols-10 md:grid-cols-12">
+              {filteredEmojis.map((em, idx) => (
                 <button
-                  key={`${category}-${em}`}
+                  key={`${category}-${idx}-${em}`}
                   type="button"
                   onClick={() => onPick(em, true)}
                   className="flex h-9 items-center justify-center rounded-lg text-xl transition-transform hover:scale-110 active:scale-95 cursor-pointer"
@@ -793,7 +842,7 @@ export function EmojiKaomojiPanel({
       )}
 
       {tab === 'kaomoji' && (
-        <div className="studio-scroll grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-4">
+        <div className="studio-scroll grid max-h-48 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-4">
           {KAOMOJI_LIST.map((k) => (
             <button key={k} type="button" onClick={() => onPick(k, false)} className="h-9 truncate rounded-lg px-2 text-xs font-medium cursor-pointer" style={{ backgroundColor: theme.keyFace, color: theme.keyText, border: `1px solid ${theme.keyBorder}` }}>
               {k}
@@ -803,7 +852,7 @@ export function EmojiKaomojiPanel({
       )}
 
       {tab === 'symbols' && (
-        <div className="studio-scroll grid max-h-40 grid-cols-8 gap-1 overflow-y-auto sm:grid-cols-10">
+        <div className="studio-scroll grid max-h-48 grid-cols-8 gap-1 overflow-y-auto sm:grid-cols-10">
           {FANCY_SYMBOLS.map((sym) => (
             <button key={sym} type="button" onClick={() => onPick(sym, false)} className="flex h-9 items-center justify-center rounded-lg text-base font-medium cursor-pointer" style={{ backgroundColor: theme.keyFace, color: theme.keyText, border: `1px solid ${theme.keyBorder}` }}>
               {sym}
