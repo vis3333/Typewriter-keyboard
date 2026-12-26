@@ -66,6 +66,7 @@ data class KeyboardSettings(
     val textShortcutsEnabled: Boolean = true,
     val reduceMotionEnabled: Boolean = false,
     val recentEmojis: String = "😀,😂,❤️,🔥,👍,✨,🙏,🎉",
+    val customThemesSerialized: String = "",
 )
 
 class KeyboardPreferencesRepository(private val context: Context) {
@@ -106,6 +107,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
         val TEXT_SHORTCUTS_ENABLED = booleanPreferencesKey("text_shortcuts_enabled")
         val REDUCE_MOTION_ENABLED = booleanPreferencesKey("reduce_motion_enabled")
         val RECENT_EMOJIS = stringPreferencesKey("recent_emojis")
+        val CUSTOM_THEMES_SERIALIZED = stringPreferencesKey("custom_themes_serialized")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = context.keyboardDataStore.data.map { prefs ->
@@ -151,6 +153,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
             textShortcutsEnabled = prefs[Keys.TEXT_SHORTCUTS_ENABLED] ?: true,
             reduceMotionEnabled = prefs[Keys.REDUCE_MOTION_ENABLED] ?: false,
             recentEmojis = prefs[Keys.RECENT_EMOJIS] ?: "😀,😂,❤️,🔥,👍,✨,🙏,🎉",
+            customThemesSerialized = prefs[Keys.CUSTOM_THEMES_SERIALIZED] ?: "",
         )
     }
 
@@ -303,5 +306,9 @@ class KeyboardPreferencesRepository(private val context: Context) {
                 .filter { it.isNotEmpty() && it != clean }
             prefs[Keys.RECENT_EMOJIS] = (listOf(clean) + current).take(24).joinToString(",")
         }
+    }
+
+    suspend fun setCustomThemesSerialized(serialized: String) {
+        context.keyboardDataStore.edit { it[Keys.CUSTOM_THEMES_SERIALIZED] = serialized }
     }
 }

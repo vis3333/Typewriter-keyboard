@@ -78,8 +78,8 @@ class PredictionEngine {
             val typoFix = commonTypos[lower]
             val shortcut = if (enableTextShortcuts) defaultShortcuts[lower] else null
             val emoji = if (enableEmojiSuggestions) emojiKeywords[lower] else null
-            val matches = collectPrefixMatches(lower, limit = 16)
-                .sortedByDescending { scoreWord(it.word, it.baseFrequency) }
+            val matches = collectPrefixMatches(lower, limit = 32)
+                .sortedByDescending { scoreWord(it.word, it.baseFrequency, lower) }
                 .map { matchCase(activePrefix, it.word) }
 
             val ranked = LinkedHashSet<String>()
@@ -90,6 +90,16 @@ class PredictionEngine {
                 ranked.add(matchCase(activePrefix, typoFix))
             }
             ranked.addAll(matches)
+
+            // Damerau-Levenshtein distance-1 fallback for misspelled words (incl. transpositions)
+            if (lower.length >= 3 && (matches.isEmpty() || ranked.size < maxResults) && !isKnownWord(lower)) {
+                val fuzzy = findFuzzyMatches(lower, maxDist = if (lower.length >= 5) 2 else 1, limit = 3)
+                for (f in fuzzy) {
+                    if (ranked.size >= maxResults) break
+                    ranked.add(matchCase(activePrefix, f))
+                }
+            }
+
             if (emoji != null && !ranked.contains(emoji)) {
                 if (ranked.size >= maxResults) {
                     val trimmed = ranked.take(maxResults - 1).toMutableList()
@@ -170,6 +180,26 @@ class PredictionEngine {
     fun activePrefixLength(beforeCursor: String): Int {
         val window = beforeCursor.takeLast(40)
         return trailingWordRegex.find(window)?.value?.length ?: 0
+    }
+
+    /**
+     * Returns a safe auto-correction replacement for the active word before the cursor,
+     * or null when the typed word is already valid or looks like an intentional prefix.
+     */
+    fun findAutoCorrection(beforeCursor: String): String? {
+        val window = beforeCursor.takeLast(40)
+        val activeWord = trailingWordRegex.find(window)?.value ?: return null
+        val lower = activeWord.lowercase()
+        if (lower.length < 2) return null
+
+        val explicitFix = commonTypos[lower]
+        if (explicitFix != null && !explicitFix.equals(lower, ignoreCase = true)) {
+            return matchCase(activeWord, explicitFix)
+        }
+
+        if (lower.length < 4 || isKnownWord(lower)) return null
+        val match = findFuzzyMatches(lower, maxDist = 1, limit = 1).firstOrNull() ?: return null
+        return matchCase(activeWord, match)
     }
 
     /** Computes how many chars before the cursor should be replaced when tapping [candidate]. */
@@ -319,9 +349,61 @@ class PredictionEngine {
         }
     }
 
-    private fun scoreWord(word: String, baseFrequency: Int): Int {
+    private fun scoreWord(word: String, baseFrequency: Int, prefix: String = ""): Int {
         val boost = (userFrequency[word.lowercase()] ?: 0) * 180
-        return baseFrequency + boost
+        val exactBonus = if (prefix.isNotEmpty() && word.equals(prefix, ignoreCase = true)) 250 else 0
+        val lengthPenalty = if (prefix.isNotEmpty()) (word.length - prefix.length).coerceAtLeast(0) * 6 else 0
+        return baseFrequency + boost + exactBonus - lengthPenalty
+    }
+
+    private fun isKnownWord(lower: String): Boolean {
+        var node = root
+        for (ch in lower) {
+            node = node.children[ch] ?: return false
+        }
+        return node.word != null
+    }
+
+    private fun findFuzzyMatches(lower: String, maxDist: Int, limit: Int): List<String> {
+        val candidates = ArrayList<Pair<String, Int>>()
+        for ((index, word) in seedVocabulary.withIndex()) {
+            val cLower = word.lowercase()
+            if (cLower == lower || kotlin.math.abs(cLower.length - lower.length) > maxDist) continue
+            val dist = damerauLevenshtein(lower, cLower)
+            if (dist in 1..maxDist) {
+                val baseRank = (seedVocabulary.size - index) * 2
+                val userBoost = (userFrequency[cLower] ?: 0) * 90
+                val distScore = if (dist == 1) 1200 else 400
+                val firstCharBonus = if (cLower.firstOrNull() == lower.firstOrNull()) 120 else 0
+                candidates.add(word to (distScore + baseRank + userBoost + firstCharBonus))
+            }
+        }
+        return candidates
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .distinct()
+            .take(limit)
+    }
+
+    private fun damerauLevenshtein(a: String, b: String): Int {
+        val la = a.length
+        val lb = b.length
+        if (kotlin.math.abs(la - lb) > 2) return 3
+        if (a == b) return 0
+        val dp = Array(la + 1) { IntArray(lb + 1) }
+        for (i in 0..la) dp[i][0] = i
+        for (j in 0..lb) dp[0][j] = j
+        for (i in 1..la) {
+            for (j in 1..lb) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                var value = minOf(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost)
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) {
+                    value = minOf(value, dp[i - 2][j - 2] + 1)
+                }
+                dp[i][j] = value
+            }
+        }
+        return dp[la][lb]
     }
 
     /**
@@ -392,27 +474,68 @@ class PredictionEngine {
 
         private val commonTypos = mapOf(
             "teh" to "the",
+            "hte" to "the",
             "adn" to "and",
+            "nad" to "and",
             "taht" to "that",
             "waht" to "what",
             "wiht" to "with",
+            "wtih" to "with",
             "thier" to "their",
+            "theri" to "their",
             "recieve" to "receive",
             "seperate" to "separate",
             "becuase" to "because",
+            "beacuse" to "because",
             "definately" to "definitely",
+            "definitly" to "definitely",
             "freind" to "friend",
             "untill" to "until",
             "tommorow" to "tomorrow",
+            "tomorow" to "tomorrow",
             "keybord" to "keyboard",
             "keybaord" to "keyboard",
+            "keboard" to "keyboard",
             "dont" to "don't",
             "cant" to "can't",
             "wont" to "won't",
             "im" to "I'm",
+            "ive" to "I've",
             "youre" to "you're",
+            "didnt" to "didn't",
+            "isnt" to "isn't",
+            "doesnt" to "doesn't",
+            "thats" to "that's",
+            "whats" to "what's",
+            "lets" to "let's",
             "helo" to "hello",
+            "helllo" to "hello",
             "thnaks" to "thanks",
+            "tiem" to "time",
+            "lvoe" to "love",
+            "jsut" to "just",
+            "wrok" to "work",
+            "hlep" to "help",
+            "tpye" to "type",
+            "godo" to "good",
+            "sory" to "sorry",
+            "abotu" to "about",
+            "fro" to "for",
+            "haev" to "have",
+            "konw" to "know",
+            "mkae" to "make",
+            "mroe" to "more",
+            "peopel" to "people",
+            "thsi" to "this",
+            "tihs" to "this",
+            "veyr" to "very",
+            "yuor" to "your",
+            "awsome" to "awesome",
+            "perfct" to "perfect",
+            "mesage" to "message",
+            "settigns" to "settings",
+            "sugestion" to "suggestion",
+            "sugestions" to "suggestions",
         )
 
         private val bigrams = mapOf(
@@ -508,12 +631,20 @@ class PredictionEngine {
             "suggestions", "clipboard", "emoji", "settings", "layout", "custom", "liquid", "glass", "vintage",
             "receive", "separate", "definitely", "friend", "until", "language", "library", "course", "idea",
             "home", "detail", "details", "question", "questions", "everyone", "goodness", "nothing", "something",
-            "everything", "anything", "someone", "anyone", "always", "already", "actually", "probably", "really",
+            "everything", "anything", "someone", "anyone", "already", "actually", "probably", "really",
+            "beautiful", "wonderful", "excellent", "special", "important", "helpful", "simple", "quick", "easy",
+            "hard", "busy", "free", "early", "late", "family", "office", "music", "movie", "photo", "video",
+            "phone", "coffee", "water", "food", "party", "weekend", "monday", "tuesday", "wednesday", "thursday",
+            "friday", "saturday", "sunday", "color", "colors", "palette", "accent", "shadow", "radius", "dark",
+            "light", "save", "delete", "edit", "copy", "paste", "undo", "redo", "search", "share", "send",
+            "i'm", "i've", "i'll", "don't", "can't", "won't", "didn't", "isn't", "doesn't", "that's", "it's",
+            "what's", "let's", "you're", "we're", "they're",
             // Hinglish vocabulary
-            "kya", "kaise", "mujhe", "nahi", "aap", "bahut", "bohot", "yaar", "bhai", "main", "mera", "thik",
-            "theek", "kal", "abhi", "chalo", "milte", "sab", "accha", "tu", "tum", "hum", "woh", "haan", "bas",
-            "phir", "kuch", "sahi", "hal", "kar", "baat", "hain", "bhi", "pata", "hai", "karna", "kahan", "kab",
-            "badiya", "shukriya", "naam", "kaam", "hoon", "tha", "subah", "shaam", "thoda", "aur", "bola", "lag",
-        )
+            "kya", "kaise", "mujhe", "nahi", "aap", "bahut", "bohot", "yaar", "bhai", "main", "mera", "meri",
+            "mere", "thik", "theek", "kal", "abhi", "chalo", "milte", "sab", "accha", "tu", "tum", "hum", "woh",
+            "haan", "bas", "phir", "kuch", "sahi", "hal", "kar", "baat", "hain", "bhi", "pata", "hai", "karna",
+            "kahan", "kab", "badiya", "shukriya", "naam", "kaam", "hoon", "tha", "subah", "shaam", "raat",
+            "thoda", "aur", "bola", "lag", "dost", "ghar", "aaj", "chai", "khush", "mast", "jaldi",
+        ).distinct()
     }
 }

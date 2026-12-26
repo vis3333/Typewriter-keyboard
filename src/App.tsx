@@ -49,6 +49,7 @@ const INITIAL_SAMPLE =
 
 const CUSTOM_THEMES_STORAGE_KEY = 'typecraft_custom_themes_v1';
 const PERSONAL_DICT_STORAGE_KEY = 'typecraft_personal_dict_v1';
+const WORD_FREQ_STORAGE_KEY = 'typecraft_word_freq_v1';
 const SETTINGS_STORAGE_KEY = 'typecraft_settings_v3';
 const RECENT_EMOJIS_STORAGE_KEY = 'typecraft_recent_emojis_v1';
 const SHORTCUTS_STORAGE_KEY = 'typecraft_shortcuts_v1';
@@ -127,6 +128,15 @@ export default function App() {
     }
   });
   const [newDictWord, setNewDictWord] = useState('');
+  const [wordFrequencies, setWordFrequencies] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(WORD_FREQ_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [openCreatorSignal, setOpenCreatorSignal] = useState(0);
 
   const [recentEmojis, setRecentEmojis] = useState<string[]>(() => {
     try {
@@ -177,6 +187,14 @@ export default function App() {
       // ignore quota errors
     }
   }, [personalDictionary]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WORD_FREQ_STORAGE_KEY, JSON.stringify(wordFrequencies));
+    } catch {
+      // ignore quota errors
+    }
+  }, [wordFrequencies]);
 
   useEffect(() => {
     try {
@@ -386,6 +404,20 @@ export default function App() {
   const handleRecordRecentEmoji = useCallback((emoji: string) => {
     setRecentEmojis((prev) => [emoji, ...prev.filter((e) => e !== emoji)].slice(0, 24));
   }, []);
+
+  const handleLearnWord = useCallback(
+    (rawWord: string) => {
+      if (settings.incognitoMode) return;
+      const clean = rawWord.trim();
+      if (clean.length < 2 || !/^[A-Za-zÀ-ÿ']+$/.test(clean)) return;
+      const key = clean.toLowerCase();
+      setWordFrequencies((prev) => ({
+        ...prev,
+        [key]: Math.min(200, (prev[key] ?? 0) + 1),
+      }));
+    },
+    [settings.incognitoMode],
+  );
 
   const handleBackspace = useCallback(() => {
     applyEditorMutation((prev) => {
@@ -1018,6 +1050,8 @@ export default function App() {
                   secondaryLang={secondaryLang}
                   onCycleLanguage={handleCycleLanguage}
                   personalDictionary={personalDictionary}
+                  wordFrequencies={wordFrequencies}
+                  onLearnWord={handleLearnWord}
                   wpm={wpm}
                   currentText={editor.text}
                   cursorPos={editor.start}
@@ -1053,6 +1087,7 @@ export default function App() {
                   onEnterAction={handleEnterAction}
                   onNotify={showToast}
                   onOpenStudio={() => {
+                    setOpenCreatorSignal((n) => n + 1);
                     document.getElementById('theme-studio')?.scrollIntoView({ behavior: 'smooth' });
                   }}
                   onTypoBackspaced={handleTypoBackspaced}
@@ -1465,6 +1500,7 @@ export default function App() {
                 swipeTrailColor={swipeTrailColor}
                 onSwipeTrailColorChange={setSwipeTrailColor}
                 onNotify={showToast}
+                openCreatorSignal={openCreatorSignal}
               />
             </div>
           </div>

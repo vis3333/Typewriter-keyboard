@@ -94,6 +94,8 @@ export interface TypeCraftKeyboardProps {
   secondaryLang: SecondaryLanguage;
   onCycleLanguage: () => void;
   personalDictionary: string[];
+  wordFrequencies?: Record<string, number>;
+  onLearnWord?: (word: string) => void;
   wpm: number;
   currentText: string;
   cursorPos: number;
@@ -171,6 +173,8 @@ export function TypeCraftKeyboard({
   secondaryLang,
   onCycleLanguage,
   personalDictionary,
+  wordFrequencies,
+  onLearnWord,
   wpm,
   currentText,
   cursorPos,
@@ -329,15 +333,39 @@ export function TypeCraftKeyboard({
       shortcuts: textShortcutsEnabled ? textShortcuts : [],
       emojiSuggestions: emojiSuggestionsEnabled,
       inlineCalculator: inlineCalculatorEnabled,
+      wordFrequencies,
+      capitalizeNext: shouldAutoCap,
     });
     if (offline.some((s) => s.source === 'math' || s.source === 'shortcut')) {
       return offline;
     }
-    if (aiPredictionsEnabled && aiPredictions.length > 0 && /[\s.!?,]$/.test(currentText.slice(0, cursorPos))) {
-      return aiPredictions.slice(0, 3).map((word) => ({ word, source: 'ai' as const }));
-    }
-    if (aiPredictionsEnabled && aiPredictions.length > 0 && offline.length > 0) {
-      return [offline[0], { word: aiPredictions[0], source: 'ai' as const }, offline[1] ?? offline[0]].slice(0, 3);
+    const before = currentText.slice(0, cursorPos);
+    const isBetweenWords = before.length === 0 || /[\s.!?,;:\n]$/.test(before);
+    // Only blend AI next-word predictions when between words (never overwrite mid-word completions/corrections)
+    if (aiPredictionsEnabled && aiPredictions.length > 0 && isBetweenWords) {
+      const seen = new Set<string>();
+      const merged: SuggestionItem[] = [];
+      for (const word of aiPredictions) {
+        const clean = word.trim();
+        const key = clean.toLowerCase();
+        if (clean && !seen.has(key)) {
+          seen.add(key);
+          merged.push({
+            word: shouldAutoCap ? clean[0].toUpperCase() + clean.slice(1) : clean,
+            source: 'ai',
+          });
+        }
+        if (merged.length >= 2) break;
+      }
+      for (const item of offline) {
+        const key = item.word.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          merged.push(item);
+        }
+        if (merged.length >= 3) break;
+      }
+      return merged.slice(0, 3);
     }
     return offline;
   }, [
@@ -351,6 +379,8 @@ export function TypeCraftKeyboard({
     textShortcuts,
     emojiSuggestionsEnabled,
     inlineCalculatorEnabled,
+    wordFrequencies,
+    shouldAutoCap,
     aiPredictionsEnabled,
     aiPredictions,
   ]);
@@ -363,7 +393,7 @@ export function TypeCraftKeyboard({
   }, [suggestions]);
 
   const autoCorrectionCandidate = useMemo(
-    () => (autoCorrect && !incognitoMode ? suggestions.find((s) => s.isCorrection)?.word ?? null : null),
+    () => (autoCorrect && !incognitoMode ? suggestions.find((s) => s.isSafeAutoCorrect)?.word ?? null : null),
     [autoCorrect, incognitoMode, suggestions],
   );
 
@@ -660,13 +690,19 @@ export function TypeCraftKeyboard({
 
     if (!commit || didScrub || didLongPress) return;
 
+    const now = Date.now();
     if (autoCorrect && autoCorrectionCandidate) {
+      const before = currentText.slice(0, cursorPos);
+      const tokenMatch = before.match(/([A-Za-zÀ-ÿ']+)$/);
+      const typed = tokenMatch ? tokenMatch[1] : '';
+      lastSpaceTapRef.current = now;
+      if (shiftMode === 'single') setShiftMode('normal');
       onReplaceActiveWord(autoCorrectionCandidate, true);
-      onNotify(`Auto-corrected to "${autoCorrectionCandidate}"`);
+      onLearnWord?.(autoCorrectionCandidate);
+      onNotify(typed ? `Auto-corrected "${typed}" → "${autoCorrectionCandidate}"` : `Auto-corrected to "${autoCorrectionCandidate}"`);
       return;
     }
 
-    const now = Date.now();
     if (doubleSpacePeriod && now - lastSpaceTapRef.current <= 350 && cursorPos >= 2) {
       const before = currentText.slice(Math.max(0, cursorPos - 2), cursorPos);
       if (before.endsWith(' ') && /[A-Za-z0-9]/.test(before[0])) {
@@ -963,6 +999,7 @@ export function TypeCraftKeyboard({
                             : item.source === 'ai'
                               ? '✦ '
                               : '';
+                      const displayLabel = item.isLiteral ? `"${item.word}"` : `${prefixTag}${item.word}`;
                       return (
                         <button
                           key={`${item.word}-${idx}`}
@@ -989,9 +1026,15 @@ export function TypeCraftKeyboard({
                                 cursorPos > 0 && !/[\s\n]/.test(currentText[cursorPos - 1])
                                   ? ' '
                                   : '';
+                              onLearnWord?.(item.word);
                               onCommitText(`${pad}${item.word} `);
                             } else {
+                              onLearnWord?.(item.word);
                               onReplaceActiveWord(item.word, true);
+                              if (shiftMode === 'single') setShiftMode('normal');
+                              if (item.isLiteral) {
+                                onNotify(`Kept & learned "${item.word}"`);
+                              }
                             }
                           }}
                           className="flex h-8 items-center justify-center truncate px-2 text-xs transition-opacity hover:opacity-75 cursor-pointer sm:text-[13px]"
@@ -999,13 +1042,15 @@ export function TypeCraftKeyboard({
                             color:
                               item.source === 'math' || item.source === 'ai' || isPrimary
                                 ? theme.accentFace
-                                : theme.toolbarText,
-                            fontWeight: isPrimary || item.source === 'math' ? 600 : 400,
+                                : item.isLiteral
+                                  ? theme.toolbarMuted
+                                  : theme.toolbarText,
+                            fontWeight: isPrimary || item.source === 'math' ? 600 : item.isLiteral ? 400 : 500,
                             borderColor: theme.toolbarBorder,
                           }}
-                          title={item.word}
+                          title={item.isLiteral ? `Keep "${item.word}" and add to vocabulary` : item.word}
                         >
-                          <span className="truncate">{prefixTag}{item.word}</span>
+                          <span className="truncate">{displayLabel}</span>
                         </button>
                       );
                     })}
@@ -1157,7 +1202,7 @@ export function TypeCraftKeyboard({
                 disabled={!canUndo}
                 aria-label="Undo"
                 title="Undo"
-                className="hidden h-7 w-7 items-center justify-center rounded-lg transition-opacity hover:opacity-80 disabled:opacity-30 cursor-pointer md:flex"
+                className="hidden h-7 w-7 items-center justify-center rounded-lg transition-opacity hover:opacity-80 disabled:opacity-30 cursor-pointer sm:flex"
                 style={{ color: theme.toolbarText }}
               >
                 <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
@@ -1168,7 +1213,7 @@ export function TypeCraftKeyboard({
                 disabled={!canRedo}
                 aria-label="Redo"
                 title="Redo"
-                className="hidden h-7 w-7 items-center justify-center rounded-lg transition-opacity hover:opacity-80 disabled:opacity-30 cursor-pointer md:flex"
+                className="hidden h-7 w-7 items-center justify-center rounded-lg transition-opacity hover:opacity-80 disabled:opacity-30 cursor-pointer sm:flex"
                 style={{ color: theme.toolbarText }}
               >
                 <Redo2 className="h-3.5 w-3.5" strokeWidth={2} />

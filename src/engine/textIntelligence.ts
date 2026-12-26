@@ -22,6 +22,8 @@ export type WritingAssistAction =
 export interface SuggestionItem {
   word: string;
   isCorrection?: boolean;
+  isSafeAutoCorrect?: boolean;
+  isLiteral?: boolean;
   source?: 'dict' | 'personal' | 'bilingual' | 'next' | 'emoji' | 'math' | 'shortcut' | 'ai';
   replaceLen?: number;
 }
@@ -58,11 +60,14 @@ export const EMOJI_KEYWORD_MAP: Record<string, string> = {
   sleep: '😴', tired: '😴', sad: '😢', cry: '😭', sorry: '🙏', angry: '😡',
   idea: '💡', smart: '🧠', think: '🤔', ai: '✨', magic: '✨', sparkle: '✨',
   fast: '⚡', speed: '⚡', rocket: '🚀', launch: '🚀', keyboard: '⌨️', type: '⌨️',
-  phone: '📱', call: '📞', email: '📧', note: '📝', write: '✍️', work: '💻',
+  phone: '📞', call: '📞', email: '📧', note: '📝', write: '✍️', work: '💻',
   money: '💰', pay: '💰', music: '🎵', movie: '🎬', game: '🎮', win: '🏆',
   goal: '🎯', home: '🏠', car: '🚗', flight: '✈️', time: '⏰', calendar: '📅',
   meeting: '🤝', deal: '🤝', star: '⭐', theme: '🎨', sound: '🔊', mic: '🎙️',
   voice: '🎙️', lock: '🔒', rain: '🌧️', snow: '❄️', sun: '☀️', flower: '🌸',
+  dog: '🐶', cat: '🐱', hello: '👋', hi: '👋', hey: '👋', bye: '👋',
+  clap: '👏', pray: '🙏', strong: '💪', gym: '💪', book: '📚', gift: '🎁',
+  check: '✔️', warn: '⚠️', pin: '📌', link: '🔗', photo: '📷', video: '🎥',
 };
 
 /**
@@ -149,89 +154,184 @@ export function detectClipboardChipKind(text: string): 'url' | 'email' | 'otp' |
   return 'text';
 }
 
-const CORE_ENGLISH_WORDS: string[] = [
-  'the','be','to','of','and','a','in','that','have','it','for','not','on','with','he','as','you','do','at','this',
-  'but','his','by','from','they','we','say','her','she','or','an','will','my','one','all','would','there','their',
-  'what','so','up','out','if','about','who','get','which','go','me','when','make','can','like','time','no','just',
-  'him','know','take','people','into','year','your','good','some','could','them','see','other','than','then','now',
-  'look','only','come','its','over','think','also','back','after','use','two','how','our','work','first','well','way',
-  'even','new','want','because','any','these','give','day','most','us','are','was','were','been','being','has','had',
-  'did','does','done','very','much','more','many','such','should','must','might','may','here','where','while','before',
-  'between','through','during','without','again','under','never','always','often','still','every','great','little',
-  'right','left','long','short','high','low','fast','slow','true','false','real','best','better','next','last','same',
-  'own','both','each','few','open','close','start','stop','help','need','feel','try','leave','call','ask','keep',
+const RAW_CORE_ENGLISH_WORDS: string[] = [
+  // Top frequency core English (ordered roughly by everyday usage)
+  'the','be','to','of','and','a','in','that','have','i','it','for','not','on','with','he','as','you','do','at',
+  'this','but','his','by','from','they','we','say','her','she','or','an','will','my','one','all','would','there',
+  'their','what','so','up','out','if','about','who','get','which','go','me','when','make','can','like','time','no',
+  'just','him','know','take','people','into','year','your','good','some','could','them','see','other','than','then',
+  'now','look','only','come','its','over','think','also','back','after','use','two','how','our','work','first','well',
+  'way','even','new','want','because','any','these','give','day','most','us','are','was','were','been','being','has',
+  'had','did','does','done','very','much','more','many','such','should','must','might','may','here','where','while',
+  'before','between','through','during','without','again','under','never','always','often','still','every','great',
+  'little','right','left','long','short','high','low','fast','slow','true','false','real','best','better','next','last',
+  'same','own','both','each','few','open','close','start','stop','help','need','feel','try','leave','call','ask','keep',
   'let','begin','seem','show','hear','play','run','move','live','believe','hold','bring','happen','write','provide',
   'sit','stand','lose','pay','meet','include','continue','set','learn','change','lead','understand','watch','follow',
   'create','speak','read','allow','add','spend','grow','walk','win','offer','remember','love','consider','appear',
   'buy','wait','serve','send','expect','build','stay','fall','cut','reach','remain','suggest','raise','pass','sell',
-  'require','report','decide','pull','keyboard','mechanical','typewriter','vintage','switch','sound','haptic','theme',
-  'studio','android','compose','kotlin','gradle','design','custom','color','colors','glass','liquid','cyberpunk',
-  'pastel','neon','smooth','crisp','tactile','click','thock','quiet','whisper','voice','dictation','swipe','glide',
-  'gesture','layout','number','numbers','numpad','symbol','symbols','accent','accents','cursor','spacebar','backspace',
-  'delete','enter','shift','caps','lock','clipboard','history','settings','toggle','enabled','active','install','update',
-  'export','download','project','github','action','actions','workflow','script','audio','volume','strength','height',
-  'speed','typing','accuracy','practice','sentence','hello','hey','world','thanks','thank','please','sorry','morning',
-  'afternoon','evening','night','today','tomorrow','yesterday','message','email','notes','meeting','schedule','awesome',
-  'amazing','perfect','clean','modern','beautiful','simple','quick','ready','working','tested','fixed','feature',
-  'features','auto','correct','autocorrect','spell','check','suggestion','suggestions','dictionary','personal','language',
-  'bilingual','translate','tone','casual','professional','concise','natural','formal','proofread','writing','assist',
-  'bubble','floating','split','handed','colemak','dvorak','azerty','qwertz','incognito','private','accessibility',
-  'screen','reader','emoji','emojis','kaomoji','trail','ripple','spark','fireworks','splatter','samsung','goodlock',
-  'keyscafe','swiftkey','gboard','microsoft','galaxy','pixel','iphone','apple','google','material','dark','light',
-  'cream','ivory','black','white','blue','green','red','crimson','orange','yellow','purple','lavender','pink','sakura',
-  'mint','matcha','gold','silver','titanium','friend','friends','family','home','office','coffee','music','video',
-  'photo','camera','phone','window','really','actually','probably','definitely','receive','separate','occasion',
-  'calendar','necessary','achieve','address','argument','business','complete','different','excellent','experience',
-  'favorite','finally','government','important','interesting','knowledge','library','minute','opinion','possible',
-  'pretty','question','reason','several','special','success','thought','together','until','weather','undo','redo',
-  'copy','paste','select','reply','regards','best','hi','sincerely','appreciate','attached','confirm','follow',
-  'kindly','let','us','know','soon','possible','blends','rows','both','try','testing','every','while','jumps',
-  'brown','fox','lazy','dog','looks','feels','works','mode','long','press','pinned','pin','unpin','edit','pad',
-  'kya','kaise','mujhe','nahi','aap','bahut','bohot','yaar','bhai','main','mera','thik','theek','kal','abhi',
-  'chalo','milte','sab','accha','tu','tum','hum','woh','haan','bas','phir','kuch','sahi','hal','kar','baat',
-  'hain','bhi','pata','hai','karna','kahan','kab','badiya','shukriya','naam','kaam','hoon','tha','subah','shaam',
-  'thoda','aur','bola','lag',
+  'require','report','decide','pull','break','turn','plan','share','talk','tell','find','put','mean','become','end',
+  'talk','place','case','point','hand','part','world','life','thing','man','woman','child','school','state','family',
+  'student','group','country','problem','fact','number','system','program','question','government','company','money',
+  'story','water','room','mother','father','brother','sister','area','book','eye','job','word','business','issue',
+  'side','kind','head','house','service','friend','power','hour','game','line','member','law','car','city','community',
+  'name','team','minute','idea','kid','body','information','nothing','ago','social','level','office','door','health',
+  'person','art','history','party','result','morning','reason','research','girl','boy','guy','moment','air','teacher',
+  'force','education','food','music','movie','photo','picture','camera','video','paper','plan','table','chair','light',
+  'dark','color','sound','voice','phone','message','text','email','address','letter','note','notes','list','task',
+  'meeting','schedule','calendar','today','tomorrow','yesterday','tonight','week','weekend','month','monday','tuesday',
+  'wednesday','thursday','friday','saturday','sunday','january','february','march','april','june','july','august',
+  'september','october','november','december','spring','summer','autumn','winter','weather','rain','snow','sunny','cold',
+  'hot','warm','cool','nice','kind','happy','sad','glad','angry','tired','sleep','dream','wake','early','late','ready',
+  'busy','free','easy','hard','simple','clear','clean','fresh','sweet','quiet','loud','big','small','large','huge',
+  'tiny','old','young','pretty','beautiful','cute','funny','amazing','awesome','wonderful','excellent','perfect',
+  'fantastic','brilliant','lovely','special','important','useful','helpful','popular','famous','safe','careful',
+  'sure','certain','exact','quick','soon','later','already','almost','enough','really','actually','probably',
+  'definitely','especially','usually','finally','suddenly','quickly','slowly','easily','maybe','perhaps','however',
+  'therefore','instead','though','although','until','since','unless','whether','together','apart','around','across',
+  'along','behind','above','below','inside','outside','toward','towards','near','away','home','work','sleep','eat',
+  'drink','coffee','tea','breakfast','lunch','dinner','cook','travel','trip','flight','train','hotel','airport','map',
+  'drive','ride','shop','store','market','order','price','cost','card','cash','bank','account','password','login',
+  'sign','save','load','sync','backup','restore','install','update','upgrade','version','release','build','test','fix',
+  'check','review','edit','copy','paste','cut','undo','redo','select','clear','reset','delete','remove','search',
+  'filter','sort','view','hide','expand','collapse','print','export','import','upload','download','file','folder',
+  'image','link','page','screen','window','button','menu','panel','bar','tab','icon','box','form','field','input',
+  'output','error','warning','success','status','online','offline','local','cloud','data','cache','memory','speed',
+  'battery','power','charge','wifi','bluetooth','network','server','client','code','script','app','apps','mobile',
+  'android','iphone','apple','google','samsung','pixel','tablet','laptop','desktop','mouse','cursor','keyboard',
+  'mechanical','typewriter','vintage','switch','haptic','theme','themes','skin','skins','studio','design','custom',
+  'palette','accent','corner','radius','shadow','glow','glass','liquid','cyberpunk','pastel','neon','minimal','classic',
+  'modern','retro','cream','ivory','black','white','gray','grey','blue','green','red','crimson','orange','yellow',
+  'purple','lavender','pink','sakura','mint','matcha','gold','silver','titanium','slate','obsidian','amber','coral',
+  'compose','kotlin','gradle','github','action','actions','workflow','project','settings','toggle','enabled','disabled',
+  'active','layout','qwerty','azerty','qwertz','dvorak','colemak','number','numbers','numpad','symbol','symbols',
+  'accent','accents','space','spacebar','backspace','enter','return','shift','caps','lock','clipboard','history',
+  'dictation','whisper','swipe','glide','gesture','typing','accuracy','practice','sentence','hello','hey','hi','bye',
+  'goodbye','welcome','thanks','thank','please','sorry','excuse','congrats','congratulations','cheers','regards',
+  'sincerely','appreciate','attached','confirm','kindly','reply','forward','subject','draft','sent','inbox','urgent',
+  'reminder','question','answer','detail','details','option','options','feature','features','auto','correct',
+  'autocorrect','spell','spelling','suggestion','suggestions','prediction','predictions','dictionary','personal',
+  'language','bilingual','translate','translation','tone','casual','professional','concise','natural','formal',
+  'proofread','writing','assist','smart','replies','bubble','floating','split','handed','incognito','private',
+  'accessibility','reader','emoji','emojis','kaomoji','trail','ripple','spark','fireworks','splatter','goodlock',
+  'keyscafe','swiftkey','gboard','microsoft','galaxy','material','achieve','argument','complete','different',
+  'experience','favorite','interesting','knowledge','library','necessary','occasion','opinion','possible','receive',
+  'separate','several','thought','weather','friends','smooth','crisp','tactile','click','thock','volume','strength',
+  'height','blends','rows','testing','jumps','brown','fox','lazy','looks','feels','works','mode','press','pinned',
+  'unpin','pad','zero','one','two','three','four','five','six','seven','eight','nine','ten','twenty','thirty',
+  'forty','fifty','hundred','thousand','million','half','quarter','double','triple','single','both','either','neither',
+  'nobody','somebody','anybody','everyone','everything','something','anything','nothing','somewhere','anywhere',
+  'everywhere','nowhere','myself','yourself','himself','herself','itself','ourselves','themselves',
+  // Common contractions
+  "i'm","i've","i'll","i'd","don't","can't","won't","didn't","isn't","aren't","wasn't","weren't","doesn't",
+  "haven't","hasn't","hadn't","couldn't","wouldn't","shouldn't","that's","it's","what's","who's","where's",
+  "there's","here's","let's","you're","you've","you'll","you'd","we're","we've","we'll","they're","they've",
+  "they'll","he's","she's","ain't",
+  // Common Hinglish vocabulary
+  'kya','kaise','mujhe','nahi','aap','bahut','bohot','yaar','bhai','main','mera','meri','mere','thik','theek',
+  'kal','abhi','chalo','milte','sab','accha','achha','tu','tum','hum','woh','haan','han','bas','phir','kuch',
+  'sahi','hal','haal','kar','baat','hain','hai','bhi','pata','karna','kahan','kab','badiya','badhiya','shukriya',
+  'naam','kaam','hoon','tha','thi','subah','shaam','raat','thoda','aur','bola','lag','raha','rahi','arre','dost',
+  'ghar','samay','waqt','pyaar','dil','yaad','khush','mast','ekdum','bilkul','zaroor','jaldi','ab','par','lekin',
+  'kyunki','matlab','dekho','suno','chalta','aaj','paani','khana','chai',
 ];
 
+const CORE_ENGLISH_WORDS: string[] = [];
+const CORE_FREQ_RANK = new Map<string, number>();
+for (const w of RAW_CORE_ENGLISH_WORDS) {
+  const lower = w.toLowerCase();
+  if (!CORE_FREQ_RANK.has(lower)) {
+    CORE_FREQ_RANK.set(lower, CORE_ENGLISH_WORDS.length);
+    CORE_ENGLISH_WORDS.push(w);
+  }
+}
+
 const SECONDARY_DICTIONARIES: Record<Exclude<SecondaryLanguage, 'none'>, string[]> = {
-  es: ['hola', 'gracias', 'buenos', 'dias', 'amigo', 'tiempo', 'teclado', 'mensaje', 'ahora', 'siempre', 'bueno', 'bien', 'casa', 'trabajo', 'mañana', 'noche', 'mundo', 'porque', 'como', 'donde', 'quiero', 'puedo'],
-  fr: ['bonjour', 'merci', 'bonsoir', 'clavier', 'temps', 'demain', 'toujours', 'ami', 'travail', 'maison', 'bien', 'très', 'avec', 'pour', 'dans', 'comment', 'oui', 'non', 'beaucoup', 'super', 'parfait'],
-  de: ['hallo', 'danke', 'guten', 'morgen', 'tastatur', 'zeit', 'heute', 'immer', 'freund', 'arbeit', 'haus', 'sehr', 'bitte', 'auch', 'nicht', 'aber', 'weil', 'oder', 'noch', 'schön', 'perfekt'],
-  pt: ['olá', 'obrigado', 'obrigada', 'bom', 'dia', 'teclado', 'tempo', 'hoje', 'amanhã', 'sempre', 'amigo', 'trabalho', 'casa', 'muito', 'como', 'onde', 'quero', 'posso', 'tudo', 'bem', 'ótimo'],
+  es: ['hola', 'gracias', 'buenos', 'dias', 'amigo', 'tiempo', 'teclado', 'mensaje', 'ahora', 'siempre', 'bueno', 'bien', 'casa', 'trabajo', 'mañana', 'noche', 'mundo', 'porque', 'como', 'donde', 'quiero', 'puedo', 'por', 'favor', 'perfecto', 'genial', 'claro'],
+  fr: ['bonjour', 'merci', 'bonsoir', 'clavier', 'temps', 'demain', 'toujours', 'ami', 'travail', 'maison', 'bien', 'très', 'avec', 'pour', 'dans', 'comment', 'oui', 'non', 'beaucoup', 'super', 'parfait', 'salut', 'demande', 'encore'],
+  de: ['hallo', 'danke', 'guten', 'morgen', 'tastatur', 'zeit', 'heute', 'immer', 'freund', 'arbeit', 'haus', 'sehr', 'bitte', 'auch', 'nicht', 'aber', 'weil', 'oder', 'noch', 'schön', 'perfekt', 'alles', 'gut', 'super'],
+  pt: ['olá', 'obrigado', 'obrigada', 'bom', 'dia', 'teclado', 'tempo', 'hoje', 'amanhã', 'sempre', 'amigo', 'trabalho', 'casa', 'muito', 'como', 'onde', 'quero', 'posso', 'tudo', 'bem', 'ótimo', 'legal', 'claro'],
 };
 
 const NEXT_WORD_MAP: Record<string, string[]> = {
-  the: ['quick', 'best', 'new', 'next'],
+  the: ['quick', 'best', 'new', 'next', 'first', 'same'],
+  a: ['good', 'great', 'new', 'quick', 'little', 'lot'],
+  an: ['amazing', 'easy', 'important', 'awesome', 'idea'],
   thank: ['you', 'goodness', 'everyone'],
-  thanks: ['for', 'again', 'everyone'],
-  good: ['morning', 'night', 'idea'],
-  how: ['are', 'to', 'about'],
-  i: ['am', 'think', 'want'],
-  you: ['can', 'are', 'should'],
-  we: ['can', 'need', 'have'],
-  please: ['send', 'check', 'confirm'],
+  thanks: ['for', 'again', 'a', 'so'],
+  good: ['morning', 'night', 'idea', 'job', 'evening', 'luck'],
+  great: ['job', 'idea', 'work', 'day', 'time'],
+  happy: ['birthday', 'to', 'friday', 'weekend'],
+  how: ['are', 'to', 'about', 'is', 'do'],
+  what: ['is', 'are', 'do', 'about', 'time'],
+  where: ['are', 'is', 'did', 'can'],
+  when: ['are', 'is', 'will', 'can'],
+  i: ['am', 'think', 'want', 'have', 'will', 'need'],
+  "i'm": ['on', 'going', 'sorry', 'happy', 'ready', 'not'],
+  "i'll": ['be', 'send', 'check', 'call', 'let'],
+  "i've": ['been', 'got', 'just', 'done'],
+  you: ['can', 'are', 'should', 'want', 'have', 'know'],
+  "you're": ['welcome', 'right', 'amazing', 'the'],
+  we: ['can', 'need', 'have', 'should', 'are', 'will'],
+  they: ['are', 'have', 'will', 'can'],
+  it: ['is', 'works', 'feels', 'looks', 'was'],
+  "it's": ['a', 'not', 'so', 'very', 'great'],
+  that: ['is', 'was', 'would', 'sounds', 'works'],
+  this: ['is', 'keyboard', 'theme', 'week', 'morning'],
+  please: ['send', 'check', 'confirm', 'let', 'find'],
+  can: ['you', 'we', 'i', 'help'],
+  could: ['you', 'we', 'i', 'be'],
+  would: ['you', 'like', 'be', 'love'],
+  should: ['be', 'we', 'i', 'have'],
+  let: ['me', 'us', 'know'],
+  "let's": ['go', 'meet', 'try', 'check', 'start'],
+  on: ['my', 'the', 'time', 'your'],
+  in: ['the', 'a', 'my', 'android', 'github'],
+  at: ['the', 'home', 'work', 'all'],
+  for: ['the', 'your', 'you', 'me', 'this'],
+  with: ['the', 'you', 'me', 'my', 'a'],
+  from: ['the', 'my', 'you', 'home'],
+  to: ['be', 'the', 'do', 'make', 'test', 'see'],
+  have: ['a', 'to', 'been', 'the', 'not'],
+  do: ['you', 'not', 'it', 'that'],
+  "don't": ['worry', 'forget', 'know', 'want'],
+  "can't": ['wait', 'believe', 'do', 'find'],
+  so: ['much', 'good', 'cool', 'excited'],
+  very: ['good', 'nice', 'happy', 'important', 'helpful'],
+  my: ['name', 'friend', 'phone', 'way', 'favorite'],
+  your: ['time', 'help', 'day', 'message'],
+  just: ['checking', 'wanted', 'got', 'now'],
+  see: ['you', 'the', 'it', 'what'],
+  call: ['me', 'you', 'later', 'back'],
+  send: ['me', 'it', 'the', 'you'],
+  going: ['to', 'home', 'well', 'out'],
+  want: ['to', 'a', 'you', 'some'],
+  need: ['to', 'a', 'help', 'some'],
+  love: ['it', 'this', 'you', 'the'],
+  sorry: ['for', 'i', 'about', 'to'],
+  hello: ['everyone', 'there', 'friend', 'how'],
+  hey: ['there', 'how', 'what', 'everyone'],
+  hi: ['there', 'everyone', 'how', 'team'],
+  best: ['regards', 'wishes', 'thing', 'theme'],
   mechanical: ['keyboard', 'switch', 'feel'],
   typecraft: ['ime', 'brings', 'keyboard'],
-  this: ['is', 'keyboard', 'theme'],
-  it: ['is', 'works', 'feels'],
-  to: ['test', 'type', 'make'],
-  in: ['the', 'android', 'github'],
-  kya: ['hal', 'kar', 'baat'],
+  // Hinglish bigrams
+  kya: ['hal', 'kar', 'baat', 'hua'],
   kaise: ['ho', 'hain', 'chal'],
-  mujhe: ['bhi', 'nahi', 'pata'],
-  nahi: ['hai', 'ho', 'karna'],
-  aap: ['kaise', 'kahan', 'kab'],
-  bahut: ['accha', 'badiya', 'shukriya'],
+  mujhe: ['bhi', 'nahi', 'pata', 'lag'],
+  nahi: ['hai', 'ho', 'karna', 'pata'],
+  aap: ['kaise', 'kahan', 'kab', 'theek'],
+  bahut: ['accha', 'badiya', 'shukriya', 'mast'],
   bohot: ['accha', 'sahi', 'badiya'],
-  yaar: ['kya', 'kal', 'abhi'],
-  bhai: ['kya', 'kal', 'milte'],
-  main: ['abhi', 'thik', 'aa'],
-  mera: ['naam', 'phone', 'kaam'],
+  yaar: ['kya', 'kal', 'abhi', 'bhai'],
+  bhai: ['kya', 'kal', 'milte', 'theek'],
+  main: ['abhi', 'thik', 'ghar', 'aa'],
+  mera: ['naam', 'phone', 'kaam', 'ghar'],
   thik: ['hai', 'hoon', 'tha'],
   theek: ['hai', 'hoon', 'tha'],
   kal: ['milte', 'subah', 'shaam'],
-  abhi: ['kya', 'nahi', 'kar'],
-  chalo: ['phir', 'milte', 'chal'],
+  abhi: ['kya', 'nahi', 'kar', 'ghar'],
+  chalo: ['phir', 'milte', 'chai'],
   milte: ['hain', 'kal', 'phir'],
   sab: ['thik', 'theek', 'badiya'],
   accha: ['hai', 'lag', 'theek'],
@@ -239,46 +339,101 @@ const NEXT_WORD_MAP: Record<string, string[]> = {
   tum: ['kahan', 'kaise', 'kab'],
   hum: ['sab', 'kal', 'milte'],
   woh: ['bhi', 'nahi', 'hai'],
-  haan: ['bhai', 'yaar', 'thik'],
+  haan: ['bhai', 'yaar', 'thik', 'bilkul'],
   bas: ['thoda', 'abhi', 'kar'],
   phir: ['milte', 'se', 'baad'],
   kuch: ['nahi', 'bhi', 'aur'],
   sahi: ['hai', 'baat', 'bola'],
+  aaj: ['kal', 'subah', 'raat', 'kya'],
 };
 
 const COMMON_TYPOS: Record<string, string> = {
   teh: 'the', hte: 'the', adn: 'and', nad: 'and', taht: 'that', waht: 'what',
-  wiht: 'with', wtih: 'with', thier: 'their', recieve: 'receive', seperate: 'separate',
-  occured: 'occurred', becuase: 'because', beacuse: 'because', definately: 'definitely',
-  definitly: 'definitely', wierd: 'weird', freind: 'friend', untill: 'until',
-  tommorow: 'tomorrow', tommorrow: 'tomorrow', acheive: 'achieve', belive: 'believe',
-  calender: 'calendar', langauge: 'language', keybord: 'keyboard', keybaord: 'keyboard',
-  keboard: 'keyboard', typewritter: 'typewriter', mechnical: 'mechanical',
+  wiht: 'with', wtih: 'with', thier: 'their', theri: 'their', recieve: 'receive',
+  seperate: 'separate', occured: 'occurred', becuase: 'because', beacuse: 'because',
+  definately: 'definitely', definitly: 'definitely', wierd: 'weird', freind: 'friend',
+  untill: 'until', tommorow: 'tomorrow', tommorrow: 'tomorrow', acheive: 'achieve',
+  belive: 'believe', calender: 'calendar', langauge: 'language', keybord: 'keyboard',
+  keybaord: 'keyboard', keboard: 'keyboard', typewritter: 'typewriter', mechnical: 'mechanical',
   dont: "don't", cant: "can't", wont: "won't", im: "I'm", ive: "I've", youre: "you're",
-  didnt: "didn't", isnt: "isn't", doesnt: "doesn't", thats: "that's",
+  didnt: "didn't", isnt: "isn't", doesnt: "doesn't", thats: "that's", whats: "what's",
+  youll: "you'll", weve: "we've", theyre: "they're", lets: "let's", havent: "haven't",
+  hasnt: "hasn't", couldnt: "couldn't", wouldnt: "wouldn't", shouldnt: "shouldn't",
   accomodate: 'accommodate', adress: 'address', bussiness: 'business', diffrent: 'different',
   excellant: 'excellent', favroite: 'favorite', goverment: 'government', intresting: 'interesting',
   knowlege: 'knowledge', libary: 'library', minite: 'minute', neccessary: 'necessary',
   oppinion: 'opinion', posible: 'possible', queston: 'question', realyl: 'really',
   remeber: 'remember', shoud: 'should', woudl: 'would', coudl: 'could',
-  helllo: 'hello', helo: 'hello', thnaks: 'thanks', thx: 'thanks',
+  helllo: 'hello', helo: 'hello', thnaks: 'thanks', thx: 'thanks', thankyou: 'thank you',
   speling: 'spelling', writting: 'writing', mesage: 'message', settigns: 'settings',
+  tiem: 'time', lvoe: 'love', jsut: 'just', wrok: 'work', hlep: 'help', tpye: 'type',
+  godo: 'good', goood: 'good', niht: 'night', mroning: 'morning', tody: 'today',
+  pkease: 'please', pleae: 'please', plese: 'please', sory: 'sorry', sorrry: 'sorry',
+  abotu: 'about', aobut: 'about', bakc: 'back', fro: 'for', fo: 'of',
+  hav: 'have', haev: 'have', kwno: 'know', konw: 'know', mkae: 'make', moer: 'more',
+  mroe: 'more', ohter: 'other', ovre: 'over', peopel: 'people', poeple: 'people',
+  shwo: 'show', smoe: 'some', thign: 'thing', thnig: 'thing', thsi: 'this',
+  tihs: 'this', veyr: 'very', wnated: 'wanted', wnat: 'want', yera: 'year',
+  yuor: 'your', yoru: 'your', sugesstion: 'suggestion', sugestions: 'suggestions',
+  sugestion: 'suggestion', suggetions: 'suggestions', awsome: 'awesome', amzing: 'amazing',
+  beutiful: 'beautiful', perfct: 'perfect', hapy: 'happy', happpy: 'happy',
+  tomorow: 'tomorrow', yestreday: 'yesterday', wendsday: 'wednesday', febuary: 'february',
 };
 
-function levenshtein(a: string, b: string): number {
-  if (Math.abs(a.length - b.length) > 2) return 3;
-  const dp: number[][] = Array.from({ length: a.length + 1 }, () =>
-    new Array(b.length + 1).fill(0),
-  );
-  for (let i = 0; i <= a.length; i++) dp[i][0] = i;
-  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
+const QWERTY_COORDS: Record<string, [number, number]> = {
+  q: [0, 0], w: [1, 0], e: [2, 0], r: [3, 0], t: [4, 0], y: [5, 0], u: [6, 0], i: [7, 0], o: [8, 0], p: [9, 0],
+  a: [0.3, 1], s: [1.3, 1], d: [2.3, 1], f: [3.3, 1], g: [4.3, 1], h: [5.3, 1], j: [6.3, 1], k: [7.3, 1], l: [8.3, 1],
+  z: [0.8, 2], x: [1.8, 2], c: [2.8, 2], v: [3.8, 2], b: [4.8, 2], n: [5.8, 2], m: [6.8, 2],
+};
+
+function isAdjacentKey(a: string, b: string): boolean {
+  const ca = QWERTY_COORDS[a];
+  const cb = QWERTY_COORDS[b];
+  if (!ca || !cb) return false;
+  const dx = ca[0] - cb[0];
+  const dy = ca[1] - cb[1];
+  return dx * dx + dy * dy <= 2.3;
+}
+
+/**
+ * Optimal String Alignment (Damerau-Levenshtein) distance.
+ * Scores single adjacent transpositions ("teh" -> "the", "tiem" -> "time") as distance 1.
+ */
+export function damerauLevenshtein(a: string, b: string): number {
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > 2) return 3;
+  if (a === b) return 0;
+
+  const dp: number[][] = Array.from({ length: la + 1 }, () => new Array(lb + 1).fill(0));
+  for (let i = 0; i <= la; i++) dp[i][0] = i;
+  for (let j = 0; j <= lb; j++) dp[0][j] = j;
+
+  for (let i = 1; i <= la; i++) {
+    for (let j = 1; j <= lb; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      let val = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        val = Math.min(val, dp[i - 2][j - 2] + 1);
+      }
+      dp[i][j] = val;
     }
   }
-  return dp[a.length][b.length];
+  return dp[la][lb];
+}
+
+function substitutionIsAdjacent(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diffs = 0;
+  let adj = false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) {
+      diffs += 1;
+      if (diffs === 1) adj = isAdjacentKey(a[i], b[i]);
+      if (diffs > 1) return false;
+    }
+  }
+  return diffs === 1 && adj;
 }
 
 export function getActiveWordToken(text: string, cursorPos: number): {
@@ -304,6 +459,9 @@ export function getActiveWordToken(text: string, cursorPos: number): {
 
 function matchCase(source: string, target: string): string {
   if (!source) return target;
+  if (target === "I'm" || target === "I've" || target === "I'll" || target === "I'd") {
+    return source === source.toUpperCase() && source.length > 1 ? target.toUpperCase() : target;
+  }
   if (source === source.toUpperCase() && source.length > 1) return target.toUpperCase();
   if (source[0] === source[0].toUpperCase()) return target[0].toUpperCase() + target.slice(1);
   return target;
@@ -313,6 +471,12 @@ export interface SmartSuggestionOptions {
   shortcuts?: TextShortcut[];
   emojiSuggestions?: boolean;
   inlineCalculator?: boolean;
+  wordFrequencies?: Record<string, number>;
+  capitalizeNext?: boolean;
+}
+
+function isKnownWord(lower: string, personalLower: Set<string>, bilingualSet: Set<string>): boolean {
+  return personalLower.has(lower) || CORE_FREQ_RANK.has(lower) || bilingualSet.has(lower);
 }
 
 export function getWordSuggestions(
@@ -337,10 +501,16 @@ export function getWordSuggestions(
 
   const { word, prevWord } = getActiveWordToken(text, cursorPos);
   const lower = word.toLowerCase();
+  const freq = options.wordFrequencies ?? {};
+  const capNext = Boolean(options.capitalizeNext);
 
   if (!lower) {
-    const nextList = NEXT_WORD_MAP[prevWord] ?? ['the', 'to', 'and'];
-    const base: SuggestionItem[] = nextList.slice(0, 3).map((w) => ({ word: w, source: 'next' }));
+    const nextList = NEXT_WORD_MAP[prevWord] ?? (capNext ? ['I', 'The', 'Good'] : ['the', 'to', 'and']);
+    const ranked = [...nextList].sort((a, b) => (freq[b.toLowerCase()] ?? 0) - (freq[a.toLowerCase()] ?? 0));
+    const base: SuggestionItem[] = ranked.slice(0, 3).map((w) => ({
+      word: capNext ? w[0].toUpperCase() + w.slice(1) : w,
+      source: 'next',
+    }));
     if (options.emojiSuggestions && prevWord) {
       const em = EMOJI_KEYWORD_MAP[prevWord];
       if (em) {
@@ -351,8 +521,24 @@ export function getWordSuggestions(
   }
 
   const bilingualPool = secondaryLang === 'none' ? [] : SECONDARY_DICTIONARIES[secondaryLang];
+  const bilingualSet = new Set(bilingualPool.map((w) => w.toLowerCase()));
   const personalLower = new Set(personalWords.map((w) => w.toLowerCase()));
-  const pool = [...personalWords, ...CORE_ENGLISH_WORDS, ...bilingualPool];
+  const wordKnown = isKnownWord(lower, personalLower, bilingualSet);
+
+  const uniqueCandidates = new Map<string, { word: string; source: SuggestionItem['source'] }>();
+  for (const w of personalWords) {
+    const l = w.toLowerCase();
+    if (!uniqueCandidates.has(l)) uniqueCandidates.set(l, { word: w, source: 'personal' });
+  }
+  for (const w of CORE_ENGLISH_WORDS) {
+    const l = w.toLowerCase();
+    if (!uniqueCandidates.has(l)) uniqueCandidates.set(l, { word: w, source: 'dict' });
+  }
+  for (const w of bilingualPool) {
+    const l = w.toLowerCase();
+    if (!uniqueCandidates.has(l)) uniqueCandidates.set(l, { word: w, source: 'bilingual' });
+  }
+
   const uniqueSeen = new Set<string>();
   const results: SuggestionItem[] = [];
 
@@ -373,59 +559,107 @@ export function getWordSuggestions(
 
   const knownFix = !personalLower.has(lower) ? COMMON_TYPOS[lower] : undefined;
   if (knownFix && knownFix.toLowerCase() !== lower) {
-    results.push({ word: matchCase(word, knownFix), isCorrection: true, source: 'dict' });
+    const fixedWord = matchCase(word, knownFix);
+    results.push({
+      word: fixedWord,
+      isCorrection: true,
+      isSafeAutoCorrect: true,
+      source: 'dict',
+    });
     uniqueSeen.add(knownFix.toLowerCase());
   }
 
-  const prefixMatches: SuggestionItem[] = [];
-  for (const candidate of pool) {
-    const cLower = candidate.toLowerCase();
+  // Score ALL prefix matches across the full pool (no premature break!)
+  const prefixScored: Array<{ item: SuggestionItem; score: number }> = [];
+  for (const [cLower, entry] of uniqueCandidates) {
     if (uniqueSeen.has(cLower)) continue;
     if (cLower.startsWith(lower)) {
-      const source: SuggestionItem['source'] = personalLower.has(cLower)
-        ? 'personal'
-        : bilingualPool.includes(candidate)
-          ? 'bilingual'
-          : 'dict';
-      prefixMatches.push({ word: matchCase(word, candidate), source });
-      uniqueSeen.add(cLower);
+      const rank = CORE_FREQ_RANK.get(cLower) ?? 900;
+      const userBoost = Math.min(850, (freq[cLower] ?? 0) * 140);
+      const personalBoost = entry.source === 'personal' ? 220 : 0;
+      const exactBoost = cLower === lower ? 500 : 0;
+      const freqScore = Math.max(0, 700 - rank * 0.7);
+      const lenPenalty = Math.max(0, cLower.length - lower.length) * 14;
+      const score = exactBoost + userBoost + personalBoost + freqScore - lenPenalty;
+      prefixScored.push({
+        item: { word: matchCase(word, entry.word), source: entry.source },
+        score,
+      });
     }
-    if (prefixMatches.length >= 6) break;
   }
+  prefixScored.sort((a, b) => b.score - a.score);
 
-  for (const item of prefixMatches) {
+  for (const scored of prefixScored) {
     if (results.length >= 3) break;
-    results.push(item);
+    const key = scored.item.word.toLowerCase();
+    if (!uniqueSeen.has(key)) {
+      results.push(scored.item);
+      uniqueSeen.add(key);
+    }
   }
 
-  if (results.length < 3 && lower.length >= 3 && !personalLower.has(lower)) {
-    const fuzzy: Array<{ word: string; dist: number; source: SuggestionItem['source'] }> = [];
-    for (const candidate of pool) {
-      const cLower = candidate.toLowerCase();
+  // Damerau-Levenshtein fuzzy fallback when prefix matches are sparse or word is unknown
+  if ((results.length < 3 || !wordKnown) && lower.length >= 3 && !personalLower.has(lower)) {
+    const fuzzy: Array<{ word: string; dist: number; score: number; source: SuggestionItem['source'] }> = [];
+    for (const [cLower, entry] of uniqueCandidates) {
       if (uniqueSeen.has(cLower)) continue;
-      if (cLower[0] !== lower[0] && Math.abs(cLower.length - lower.length) > 1) continue;
-      const dist = levenshtein(lower, cLower);
-      if (dist > 0 && dist <= 2) {
-        fuzzy.push({
-          word: matchCase(word, candidate),
-          dist,
-          source: personalLower.has(cLower) ? 'personal' : 'dict',
-        });
-      }
+      if (Math.abs(cLower.length - lower.length) > 2) continue;
+      const dist = damerauLevenshtein(lower, cLower);
+      if (dist === 0 || dist > (lower.length >= 5 ? 2 : 1)) continue;
+
+      const rank = CORE_FREQ_RANK.get(cLower) ?? 900;
+      const userBoost = (freq[cLower] ?? 0) * 45;
+      const adjBonus = dist === 1 && substitutionIsAdjacent(lower, cLower) ? 140 : 0;
+      const firstMatchBonus = cLower[0] === lower[0] ? 90 : 0;
+      const score = (dist === 1 ? 600 : 280) + Math.max(0, 350 - rank * 0.4) + userBoost + adjBonus + firstMatchBonus;
+      fuzzy.push({
+        word: matchCase(word, entry.word),
+        dist,
+        score,
+        source: entry.source,
+      });
     }
-    fuzzy.sort((a, b) => a.dist - b.dist);
+    fuzzy.sort((a, b) => b.score - a.score);
+
     for (const f of fuzzy) {
       if (results.length >= 3) break;
-      if (!uniqueSeen.has(f.word.toLowerCase())) {
-        results.push({ word: f.word, isCorrection: f.dist === 1, source: f.source });
-        uniqueSeen.add(f.word.toLowerCase());
+      const key = f.word.toLowerCase();
+      if (!uniqueSeen.has(key)) {
+        const safeAuto = !wordKnown && lower.length >= 4 && f.dist === 1;
+        results.push({
+          word: f.word,
+          isCorrection: f.dist === 1,
+          isSafeAutoCorrect: safeAuto,
+          source: f.source,
+        });
+        uniqueSeen.add(key);
       }
     }
   }
 
-  if (results.length === 3 && results[0].isCorrection) {
-    const [corr, first, third] = results;
-    return [first, corr, third];
+  // Ensure the user can always tap their literal typed word when top candidate differs
+  const hasLiteral = results.some((r) => r.word.toLowerCase() === lower);
+  const hasSpecial = results.some((r) => r.source === 'shortcut' || r.source === 'emoji' || r.source === 'math');
+  if (!hasLiteral && !hasSpecial && lower.length >= 2) {
+    const literalItem: SuggestionItem = {
+      word,
+      isLiteral: true,
+      source: 'personal',
+    };
+    if (results.length >= 3) {
+      // Preserve primary correction + best completion, put literal typed word in slot 2
+      return [results[0], literalItem, results[1]];
+    }
+    results.push(literalItem);
+  }
+
+  // Make sure a strong safe correction moves to slot 0 (which TypeCraftKeyboard places in center!)
+  if (results.length >= 2 && !results[0].isSafeAutoCorrect) {
+    const corrIdx = results.findIndex((r) => r.isSafeAutoCorrect);
+    if (corrIdx > 0) {
+      const [corr] = results.splice(corrIdx, 1);
+      results.unshift(corr);
+    }
   }
 
   return results.slice(0, 3);
@@ -433,6 +667,7 @@ export function getWordSuggestions(
 
 /**
  * Live Spell Check scanner returning misspelled words with one-tap fix suggestions.
+ * Checks both known typos and clear unknown distance-1 Damerau-Levenshtein mistakes.
  */
 export function checkSpelling(
   text: string,
@@ -441,13 +676,16 @@ export function checkSpelling(
 ): SpellCheckIssue[] {
   const issues: SpellCheckIssue[] = [];
   const personalSet = new Set(personalWords.map((w) => w.toLowerCase()));
+  const bilingualSet = new Set(
+    (secondaryLang === 'none' ? [] : SECONDARY_DICTIONARIES[secondaryLang]).map((w) => w.toLowerCase()),
+  );
   const regex = /\b([A-Za-z']{2,})\b/g;
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(text)) !== null) {
     const word = match[1];
     const lower = word.toLowerCase();
-    if (personalSet.has(lower)) continue;
+    if (personalSet.has(lower) || bilingualSet.has(lower)) continue;
 
     const known = COMMON_TYPOS[lower];
     if (known && known.toLowerCase() !== lower) {
@@ -457,12 +695,31 @@ export function checkSpelling(
         start: match.index,
         end: match.index + word.length,
       });
+    } else if (lower.length >= 4 && !CORE_FREQ_RANK.has(lower) && word === word.toLowerCase()) {
+      // Only flag lowercase unknown words with an unmistakable distance-1 fix
+      let best: { word: string; rank: number } | null = null;
+      for (const candidate of CORE_ENGLISH_WORDS) {
+        const cLower = candidate.toLowerCase();
+        if (Math.abs(cLower.length - lower.length) > 1) continue;
+        if (damerauLevenshtein(lower, cLower) === 1) {
+          const rank = CORE_FREQ_RANK.get(cLower) ?? 9999;
+          if (!best || rank < best.rank) {
+            best = { word: candidate, rank };
+          }
+        }
+      }
+      if (best && best.rank < 650) {
+        issues.push({
+          word,
+          suggestion: matchCase(word, best.word),
+          start: match.index,
+          end: match.index + word.length,
+        });
+      }
     }
     if (issues.length >= 6) break;
   }
 
-  // Note: secondaryLang reserved for future extended spell-check dictionary lookups
-  void secondaryLang;
   return issues;
 }
 

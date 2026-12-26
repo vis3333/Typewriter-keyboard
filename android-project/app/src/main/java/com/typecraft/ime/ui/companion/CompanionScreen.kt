@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.typecraft.ime.data.SoundProfile
+import com.typecraft.ime.theme.KeyboardThemeSpec
 import com.typecraft.ime.theme.KeyboardThemes
 
 @Composable
@@ -65,6 +67,13 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
     var testText by remember { mutableStateOf("Tap here to test your mechanical switches, emoji picker, and smart suggestions.") }
     var themeQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
+    var showCreator by remember { mutableStateOf(false) }
+    var draftName by remember { mutableStateOf("My Custom Theme") }
+    var draftDeckHex by remember { mutableStateOf("#1A2230") }
+    var draftKeyHex by remember { mutableStateOf("#2B364A") }
+    var draftAccentHex by remember { mutableStateOf("#38BDF8") }
+    var draftTextHex by remember { mutableStateOf("#F1F5F9") }
+    var draftRadius by remember { mutableIntStateOf(11) }
 
     val paperBg = Color(0xFFFBF9F3)
     val ink = Color(0xFF171717)
@@ -72,12 +81,15 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
     val crimson = Color(0xFFB92B27)
     val hairline = Color(0x18171717)
 
-    val categories = remember {
-        listOf("All") + KeyboardThemes.all.map { it.category }.distinct()
+    val allThemes = remember(settings.customThemesSerialized) {
+        KeyboardThemes.allWithCustom(settings.customThemesSerialized)
     }
-    val filteredThemes = remember(themeQuery, selectedCategory) {
+    val categories = remember(allThemes) {
+        listOf("All") + allThemes.map { it.category }.distinct()
+    }
+    val filteredThemes = remember(themeQuery, selectedCategory, allThemes) {
         val q = themeQuery.trim().lowercase()
-        KeyboardThemes.all.filter { theme ->
+        allThemes.filter { theme ->
             val catMatch = selectedCategory == "All" || theme.category == selectedCategory
             val qMatch = q.isEmpty() || theme.name.lowercase().contains(q) || theme.category.lowercase().contains(q)
             catMatch && qMatch
@@ -319,7 +331,7 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
             }
 
             else -> {
-                // Separate Theme Studio Tab (all 54 skins with search & category filters)
+                // Separate Theme Studio Tab (54 built-in + custom theme creator & auto-generator)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -330,11 +342,191 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "Theme Studio · ${KeyboardThemes.all.size} Skins",
+                        text = "Theme Studio · ${allThemes.size} Skins",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = ink,
                     )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = { showCreator = !showCreator },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = ink),
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text(if (showCreator) "Hide Creator" else "+ New Theme", fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick = { viewModel.autoGenerateAndApplyTheme() },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = crimson),
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text("Auto-Generate", fontSize = 12.sp)
+                        }
+                    }
+
+                    if (showCreator) {
+                        val previewTheme = remember(draftName, draftDeckHex, draftKeyHex, draftAccentHex, draftTextHex, draftRadius) {
+                            KeyboardThemes.buildCustomTheme(
+                                id = "preview",
+                                name = draftName,
+                                deckHex = draftDeckHex,
+                                keyFaceHex = draftKeyHex,
+                                accentHex = draftAccentHex,
+                                keyTextHex = draftTextHex,
+                                cornerRadiusDp = draftRadius,
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFF4F2EE))
+                                .border(1.dp, hairline, RoundedCornerShape(12.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text("Create Custom Theme", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink)
+
+                            OutlinedTextField(
+                                value = draftName,
+                                onValueChange = { draftName = it },
+                                label = { Text("Theme Name") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val presets = listOf(
+                                    listOf("Midnight", "#121826", "#232E45", "#38BDF8", "#F1F5F9"),
+                                    listOf("Matcha", "#D8EFE8", "#F4FCFA", "#0D9488", "#134E4A"),
+                                    listOf("Berry", "#2D1924", "#462839", "#FB7185", "#FFF1F2"),
+                                    listOf("Amber", "#18181B", "#27272A", "#F59E0B", "#FAFAFA"),
+                                )
+                                items(presets) { p ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color.White)
+                                            .border(1.dp, hairline, RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                draftName = p[0]
+                                                draftDeckHex = p[1]
+                                                draftKeyHex = p[2]
+                                                draftAccentHex = p[3]
+                                                draftTextHex = p[4]
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(p[0], fontSize = 11.sp, color = ink, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = draftDeckHex,
+                                    onValueChange = { draftDeckHex = it },
+                                    label = { Text("Deck Hex") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OutlinedTextField(
+                                    value = draftKeyHex,
+                                    onValueChange = { draftKeyHex = it },
+                                    label = { Text("Key Hex") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = draftAccentHex,
+                                    onValueChange = { draftAccentHex = it },
+                                    label = { Text("Accent Hex") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OutlinedTextField(
+                                    value = draftTextHex,
+                                    onValueChange = { draftTextHex = it },
+                                    label = { Text("Text Hex") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+
+                            SliderRow(
+                                label = "Corner Radius",
+                                valueText = "${draftRadius} dp",
+                                value = draftRadius.toFloat(),
+                                range = 4f..16f,
+                                accent = crimson,
+                            ) { draftRadius = it.toInt() }
+
+                            // Live Mini-Preview
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(previewTheme.deckBg)
+                                    .border(1.dp, previewTheme.deckBorder, RoundedCornerShape(10.dp))
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                listOf("Q", "W", "E", "R").forEach { key ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
+                                            .clip(RoundedCornerShape(previewTheme.cornerRadiusDp.dp))
+                                            .background(previewTheme.keyFace)
+                                            .border(1.dp, previewTheme.keyBevel, RoundedCornerShape(previewTheme.cornerRadiusDp.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(key, color = previewTheme.keyText, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1.4f)
+                                        .height(38.dp)
+                                        .clip(RoundedCornerShape(previewTheme.cornerRadiusDp.dp))
+                                        .background(previewTheme.accentFace),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("Go", color = previewTheme.accentText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    val saved: KeyboardThemeSpec = KeyboardThemes.buildCustomTheme(
+                                        id = "custom_${System.currentTimeMillis()}",
+                                        name = draftName,
+                                        deckHex = draftDeckHex,
+                                        keyFaceHex = draftKeyHex,
+                                        accentHex = draftAccentHex,
+                                        keyTextHex = draftTextHex,
+                                        cornerRadiusDp = draftRadius,
+                                    )
+                                    viewModel.saveCustomTheme(saved)
+                                    showCreator = false
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = ink),
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Text("Save & Apply Theme", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
 
                     OutlinedTextField(
                         value = themeQuery,
@@ -370,6 +562,7 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
 
                     filteredThemes.forEach { theme ->
                         val active = settings.skinId == theme.id
+                        val isCustom = theme.category == "Custom"
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -389,10 +582,20 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
                                 Text(theme.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = ink)
                                 Text("${theme.category} · ${theme.eraLabel}", fontSize = 11.sp, color = muted)
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(16.dp).clip(CircleShape).background(theme.deckBg).border(1.dp, hairline, CircleShape))
                                 Box(Modifier.size(16.dp).clip(CircleShape).background(theme.keyFace).border(1.dp, hairline, CircleShape))
                                 Box(Modifier.size(16.dp).clip(CircleShape).background(theme.accentFace))
+                                if (isCustom) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Delete custom theme",
+                                        tint = muted,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clickable { viewModel.deleteCustomTheme(theme.id) },
+                                    )
+                                }
                             }
                         }
                     }

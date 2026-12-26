@@ -10,6 +10,8 @@ import com.typecraft.ime.TypeCraftApp
 import com.typecraft.ime.data.KeyboardSettings
 import com.typecraft.ime.data.SoundProfile
 import com.typecraft.ime.data.ThemeId
+import com.typecraft.ime.theme.KeyboardThemeSpec
+import com.typecraft.ime.theme.KeyboardThemes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -81,4 +83,30 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     fun setInlineCalculatorEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setInlineCalculatorEnabled(enabled) }
     fun setTextShortcutsEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setTextShortcutsEnabled(enabled) }
     fun setReduceMotionEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setReduceMotionEnabled(enabled) }
+
+    fun saveCustomTheme(theme: KeyboardThemeSpec) = viewModelScope.launch {
+        val current = KeyboardThemes.parseCustomThemes(settings.value.customThemesSerialized)
+            .filterNot { it.id == theme.id }
+        val updated = listOf(theme) + current
+        prefsRepo.setCustomThemesSerialized(KeyboardThemes.serializeCustomThemes(updated))
+        prefsRepo.setSkinId(theme.id)
+    }
+
+    fun autoGenerateAndApplyTheme() = viewModelScope.launch {
+        val generated = KeyboardThemes.generateRandomTheme()
+        val current = KeyboardThemes.parseCustomThemes(settings.value.customThemesSerialized)
+            .filterNot { it.id == generated.id }
+        val updated = listOf(generated) + current
+        prefsRepo.setCustomThemesSerialized(KeyboardThemes.serializeCustomThemes(updated))
+        prefsRepo.setSkinId(generated.id)
+    }
+
+    fun deleteCustomTheme(id: String) = viewModelScope.launch {
+        val updated = KeyboardThemes.parseCustomThemes(settings.value.customThemesSerialized)
+            .filterNot { it.id == id }
+        prefsRepo.setCustomThemesSerialized(KeyboardThemes.serializeCustomThemes(updated))
+        if (settings.value.skinId == id) {
+            prefsRepo.setSkinId("olivetti")
+        }
+    }
 }

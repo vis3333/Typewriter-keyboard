@@ -294,6 +294,24 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                 return
             }
         }
+        // Safe auto-correction on Space for known typos and clear distance-1 mistakes
+        if (currentSettings.autoCorrect && !currentSettings.incognitoMode) {
+            val beforeCursor = ic.getTextBeforeCursor(40, 0)?.toString().orEmpty()
+            val fix = predictionEngine.findAutoCorrection(beforeCursor)
+            val prefixLen = predictionEngine.activePrefixLength(beforeCursor)
+            if (fix != null && prefixLen > 0) {
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(prefixLen, 0)
+                ic.commitText("$fix ", 1)
+                ic.endBatchEdit()
+                predictionEngine.recordWordUsage(fix)
+                lastSpaceTapMs = now
+                recordKeystroke(fix.length + 1)
+                updateAutoCapitalization()
+                refreshPredictions()
+                return
+            }
+        }
         lastSpaceTapMs = now
         ic.commitText(" ", 1)
         recordKeystroke(1)

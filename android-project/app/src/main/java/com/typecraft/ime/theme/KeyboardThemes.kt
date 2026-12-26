@@ -1504,12 +1504,159 @@ object KeyboardThemes {
 
     private val byId: Map<String, KeyboardThemeSpec> = all.associateBy { it.id }
 
-    fun forSkinId(id: String): KeyboardThemeSpec = byId[id] ?: all.first()
+    fun forSkinId(id: String, customSerialized: String = ""): KeyboardThemeSpec {
+        if (customSerialized.isNotBlank()) {
+            val customMatch = parseCustomThemes(customSerialized).firstOrNull { it.id == id }
+            if (customMatch != null) return customMatch
+        }
+        return byId[id] ?: all.first()
+    }
+
+    fun allWithCustom(customSerialized: String): List<KeyboardThemeSpec> {
+        val custom = parseCustomThemes(customSerialized)
+        return if (custom.isEmpty()) all else custom + all
+    }
 
     fun forId(id: ThemeId): KeyboardThemeSpec = when (id) {
         ThemeId.OLIVETTI -> forSkinId("olivetti")
         ThemeId.MACINTOSH -> forSkinId("macintosh")
         ThemeId.CYBERPUNK -> forSkinId("cyberpunk")
         ThemeId.STEALTH -> forSkinId("stealth")
+    }
+
+    private fun parseHexColor(hex: String, fallback: Color): Color {
+        return try {
+            val clean = hex.trim().removePrefix("#")
+            val full = if (clean.length == 6) "FF$clean" else clean
+            if (full.length != 8) fallback else Color(full.toLong(16))
+        } catch (_: Throwable) {
+            fallback
+        }
+    }
+
+    private fun colorToHex(color: Color): String {
+        val r = (color.red * 255f).toInt().coerceIn(0, 255)
+        val g = (color.green * 255f).toInt().coerceIn(0, 255)
+        val b = (color.blue * 255f).toInt().coerceIn(0, 255)
+        return String.format(java.util.Locale.US, "#%02X%02X%02X", r, g, b)
+    }
+
+    private fun isDark(color: Color): Boolean =
+        (color.red * 0.299f + color.green * 0.587f + color.blue * 0.114f) < 0.52f
+
+    private fun darken(color: Color, ratio: Float): Color = Color(
+        red = (color.red * (1f - ratio)).coerceIn(0f, 1f),
+        green = (color.green * (1f - ratio)).coerceIn(0f, 1f),
+        blue = (color.blue * (1f - ratio)).coerceIn(0f, 1f),
+        alpha = color.alpha,
+    )
+
+    private fun lighten(color: Color, ratio: Float): Color = Color(
+        red = (color.red + (1f - color.red) * ratio).coerceIn(0f, 1f),
+        green = (color.green + (1f - color.green) * ratio).coerceIn(0f, 1f),
+        blue = (color.blue + (1f - color.blue) * ratio).coerceIn(0f, 1f),
+        alpha = color.alpha,
+    )
+
+    fun buildCustomTheme(
+        id: String,
+        name: String,
+        deckHex: String,
+        keyFaceHex: String,
+        accentHex: String,
+        keyTextHex: String,
+        cornerRadiusDp: Int = 11,
+    ): KeyboardThemeSpec {
+        val deck = parseHexColor(deckHex, Color(0xFF1F242D))
+        val keyFace = parseHexColor(keyFaceHex, Color(0xFF323946))
+        val accent = parseHexColor(accentHex, Color(0xFF38BDF8))
+        val text = parseHexColor(keyTextHex, if (isDark(keyFace)) Color(0xFFF4F6FA) else Color(0xFF1D1B18))
+        val darkDeck = isDark(deck)
+        val modifierFace = if (darkDeck) lighten(deck, 0.08f) else darken(deck, 0.08f)
+        val cleanName = name.trim().replace("|", " ").replace(";", " ").ifEmpty { "Custom Skin" }
+
+        return KeyboardThemeSpec(
+            id = id.ifBlank { "custom_${System.currentTimeMillis()}" },
+            name = cleanName,
+            eraLabel = "Custom Studio",
+            category = "Custom",
+            deckBg = deck,
+            deckBorder = if (darkDeck) lighten(deck, 0.14f) else darken(deck, 0.14f),
+            toolbarBg = if (darkDeck) darken(deck, 0.16f) else darken(deck, 0.06f),
+            toolbarText = if (darkDeck) Color(0xFFF2F4F8) else Color(0xFF1E1C18),
+            toolbarMuted = if (darkDeck) Color(0xFF9AA3B2) else Color(0xFF5E5950),
+            keyFace = keyFace,
+            keyBevel = darken(keyFace, 0.28f),
+            keyText = text,
+            keyBorder = if (darkDeck) Color(0x22FFFFFF) else Color(0x24171717),
+            modifierFace = modifierFace,
+            modifierBevel = darken(modifierFace, 0.26f),
+            modifierText = if (isDark(modifierFace)) Color(0xFFE8EAED) else Color(0xFF24221E),
+            accentFace = accent,
+            accentBevel = darken(accent, 0.30f),
+            accentText = if (isDark(accent)) Color(0xFFFAF9F6) else Color(0xFF171717),
+            popupBg = keyFace,
+            popupText = text,
+            popupBorder = accent,
+            cornerRadiusDp = cornerRadiusDp.coerceIn(4, 16),
+        )
+    }
+
+    fun generateRandomTheme(seed: Long = System.currentTimeMillis()): KeyboardThemeSpec {
+        val palettes = listOf(
+            Triple("#121826", "#232E45", "#38BDF8") to "#F1F5F9",
+            Triple("#2D1924", "#462839", "#FB7185") to "#FFF1F2",
+            Triple("#D8EFE8", "#F4FCFA", "#0D9488") to "#134E4A",
+            Triple("#E8DEF8", "#FAF6FF", "#7C3AED") to "#2E1065",
+            Triple("#F6E4D2", "#FFF8F1", "#EA580C") to "#431407",
+            Triple("#1B241E", "#2C3B31", "#34D399") to "#ECFDF5",
+            Triple("#18181B", "#27272A", "#F59E0B") to "#FAFAFA",
+            Triple("#DBEAFE", "#F8FBFF", "#2563EB") to "#1E3A8A",
+        )
+        val adjectives = listOf("Velvet", "Solar", "Glacier", "Amber", "Moss", "Opal", "Cloud", "Indigo")
+        val nouns = listOf("Deck", "Pulse", "Keycap", "Wave", "Studio", "Mist", "Quartz", "Alloy")
+        val rng = java.util.Random(seed)
+        val (colors, textHex) = palettes[rng.nextInt(palettes.size)]
+        val title = "${adjectives[rng.nextInt(adjectives.size)]} ${nouns[rng.nextInt(nouns.size)]}"
+        return buildCustomTheme(
+            id = "custom_$seed",
+            name = title,
+            deckHex = colors.first,
+            keyFaceHex = colors.second,
+            accentHex = colors.third,
+            keyTextHex = textHex,
+            cornerRadiusDp = 8 + rng.nextInt(7),
+        )
+    }
+
+    fun serializeCustomThemes(themes: List<KeyboardThemeSpec>): String {
+        return themes.joinToString(";") { t ->
+            listOf(
+                t.id,
+                t.name.replace("|", " ").replace(";", " "),
+                colorToHex(t.deckBg),
+                colorToHex(t.keyFace),
+                colorToHex(t.accentFace),
+                colorToHex(t.keyText),
+                t.cornerRadiusDp.toString(),
+            ).joinToString("|")
+        }
+    }
+
+    fun parseCustomThemes(serialized: String): List<KeyboardThemeSpec> {
+        if (serialized.isBlank()) return emptyList()
+        return serialized.split(";").mapNotNull { entry ->
+            val parts = entry.split("|")
+            if (parts.size < 7) return@mapNotNull null
+            buildCustomTheme(
+                id = parts[0],
+                name = parts[1],
+                deckHex = parts[2],
+                keyFaceHex = parts[3],
+                accentHex = parts[4],
+                keyTextHex = parts[5],
+                cornerRadiusDp = parts[6].toIntOrNull() ?: 11,
+            )
+        }
     }
 }

@@ -135,7 +135,12 @@ fun TypeCraftKeyboardView(
     onUndo: () -> Unit = {},
     onRedo: () -> Unit = {},
 ) {
-    val theme = KeyboardThemes.forSkinId(settings.skinId)
+    val allThemes = remember(settings.customThemesSerialized) {
+        KeyboardThemes.allWithCustom(settings.customThemesSerialized)
+    }
+    val theme = remember(settings.skinId, settings.customThemesSerialized) {
+        KeyboardThemes.forSkinId(settings.skinId, settings.customThemesSerialized)
+    }
     val keyHeight = if (settings.displayMode == "floating") {
         (settings.keyHeightDp * 0.88f).toInt().coerceAtLeast(40).dp
     } else {
@@ -415,7 +420,7 @@ fun TypeCraftKeyboardView(
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(KeyboardThemes.all, key = { it.id }) { option ->
+                    items(allThemes, key = { it.id }) { option ->
                         val selected = option.id == settings.skinId
                         Row(
                             modifier = Modifier
