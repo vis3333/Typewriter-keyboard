@@ -124,6 +124,9 @@ export function createAiRouter(): Router {
       summarize: 'Summarize the main point in one clear sentence.',
       friendly: 'Rewrite in a friendly, encouraging, empathetic tone.',
       confident: 'Rewrite in a clear, direct, confident tone.',
+      polite: 'Rewrite in an exceptionally polite, courteous, considerate tone.',
+      witty: 'Rewrite in a clever, lighthearted, witty tone without losing the core message.',
+      emojify: 'Keep the wording clear and add a few fitting, tasteful emojis that match the meaning.',
       bullet: 'Convert the key points into clean concise bullet lines starting with "• ".',
       fix_grammar: 'Fix only grammar and phrasing errors with minimal wording changes.',
     };

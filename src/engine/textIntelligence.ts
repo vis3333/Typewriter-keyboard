@@ -14,6 +14,9 @@ export type WritingAssistAction =
   | 'formal'
   | 'friendly'
   | 'confident'
+  | 'polite'
+  | 'witty'
+  | 'emojify'
   | 'casual'
   | 'concise'
   | 'expand'
@@ -795,11 +798,13 @@ export function decodeSwipePath(
   visitedLetters: string[],
   personalWords: string[],
   secondaryLang: SecondaryLanguage,
+  wordFrequencies: Record<string, number> = {},
 ): string | null {
   if (visitedLetters.length < 2) return null;
   const compressed: string[] = [];
   for (const ch of visitedLetters) {
     const l = ch.toLowerCase();
+    if (!/[a-z]/.test(l)) continue;
     if (compressed[compressed.length - 1] !== l) compressed.push(l);
   }
   if (compressed.length < 2) return null;
@@ -807,38 +812,68 @@ export function decodeSwipePath(
   const first = compressed[0];
   const last = compressed[compressed.length - 1];
   const bilingualPool = secondaryLang === 'none' ? [] : SECONDARY_DICTIONARIES[secondaryLang];
+  const personalSet = new Set(personalWords.map((w) => w.toLowerCase()));
   const pool = [...personalWords, ...CORE_ENGLISH_WORDS, ...bilingualPool];
+  const seen = new Set<string>();
 
   let bestWord: string | null = null;
   let bestScore = -1;
 
   for (const candidate of pool) {
     const w = candidate.toLowerCase();
-    if (w.length < 2 || w[0] !== first || w[w.length - 1] !== last) continue;
+    if (seen.has(w) || w.length < 2 || !/^[a-z]+$/.test(w)) continue;
+    seen.add(w);
+
+    const firstExact = w[0] === first;
+    const lastExact = w[w.length - 1] === last;
+    if (!firstExact && !isAdjacentKey(w[0], first)) continue;
+    if (!lastExact && !isAdjacentKey(w[w.length - 1], last)) continue;
 
     let pIdx = 0;
     let matched = 0;
     for (let i = 0; i < w.length; i++) {
       const target = w[i];
       if (i > 0 && target === w[i - 1]) {
-        matched += 0.85;
+        matched += 0.9;
         continue;
       }
       const found = compressed.indexOf(target, pIdx);
       if (found !== -1) {
         matched += 1;
         pIdx = found + 1;
+      } else if (i > 0 && i < w.length - 1 && pIdx < compressed.length) {
+        let adjIdx = -1;
+        for (let k = pIdx; k < compressed.length; k++) {
+          if (isAdjacentKey(compressed[k], target)) {
+            adjIdx = k;
+            break;
+          }
+        }
+        if (adjIdx !== -1) {
+          matched += 0.55;
+          pIdx = adjIdx + 1;
+        }
       }
     }
 
     const coverage = matched / w.length;
     if (coverage < 0.72) continue;
+    const exactEndsBonus = (firstExact ? 0.25 : 0) + (lastExact ? 0.25 : 0);
     const lengthPenalty = Math.abs(w.length - compressed.length) * 0.08;
-    const bonus = personalWords.includes(candidate) ? 0.15 : 0;
-    const score = coverage - lengthPenalty + bonus;
+    const rank = CORE_FREQ_RANK.get(w) ?? 900;
+    const freqBonus = Math.max(0, 0.22 - rank * 0.00022);
+    const userBonus = Math.min(0.4, (wordFrequencies[w] ?? 0) * 0.06) + (personalSet.has(w) ? 0.16 : 0);
+    const score = coverage + exactEndsBonus + freqBonus + userBonus - lengthPenalty;
     if (score > bestScore) {
       bestScore = score;
       bestWord = candidate;
+    }
+  }
+
+  if (!bestWord && compressed.length === 2) {
+    const pair = compressed.join('');
+    if (CORE_FREQ_RANK.has(pair) || personalSet.has(pair)) {
+      return pair;
     }
   }
   return bestWord;
@@ -1000,13 +1035,60 @@ export function applyWritingAssist(input: string, action: WritingAssistAction): 
   if (action === 'confident') {
     let out = applyWritingAssist(text, 'proofread');
     out = out
-      .replace(/\b(just wanted to say that|i think that|maybe|perhaps|sort of|kind of)\s+/gi, '')
+      .replace(/\b(just wanted to say that|i think that|maybe|perhaps|sort of|kind of|i guess)\s+/gi, '')
       .replace(/\bsorry to bother you,?\s*/gi, '')
       .replace(/\s+/g, ' ')
       .trim();
     out = out.replace(/(^|[.!?]\s+)([a-z])/g, (_, p: string, c: string) => p + c.toUpperCase());
     if (!/[.!?]$/.test(out)) out += '.';
     return out;
+  }
+
+  if (action === 'polite') {
+    const base = applyWritingAssist(text, 'proofread')
+      .replace(/\bhey\b/gi, 'Hello')
+      .replace(/\bthanks\b/gi, 'Thank you so much')
+      .replace(/\bcan you\b/gi, 'Could you kindly')
+      .replace(/\bsend me\b/gi, 'please share')
+      .replace(/\bi need\b/gi, 'I would really appreciate');
+    if (/\b(please|kindly|thank you|appreciate)\b/i.test(base)) {
+      return base;
+    }
+    return `Kindly note: ${base[0].toLowerCase()}${base.slice(1)}`;
+  }
+
+  if (action === 'witty') {
+    const base = applyWritingAssist(text, 'fix_grammar')
+      .replace(/\bvery good\b/gi, "chef's kiss")
+      .replace(/\bgreat\b/gi, 'awesome')
+      .replace(/\bbusy\b/gi, 'juggling a hundred tabs')
+      .replace(/\bsorry\b/gi, 'my bad')
+      .replace(/[.!]+$/, '');
+    return `${base} — not bad, right? 😉`;
+  }
+
+  if (action === 'emojify') {
+    let out = applyWritingAssist(text, 'fix_grammar');
+    const emojiPairs: Array<[RegExp, string]> = [
+      [/\bhappy\b/gi, 'happy 😊'],
+      [/\blove\b/gi, 'love ❤️'],
+      [/\bthank you\b/gi, 'thank you 🙏'],
+      [/\bthanks\b/gi, 'thanks 🙏'],
+      [/\bgreat\b/gi, 'great 👍'],
+      [/\bawesome\b/gi, 'awesome 🔥'],
+      [/\bcoffee\b/gi, 'coffee ☕'],
+      [/\bparty\b/gi, 'party 🎉'],
+      [/\bgood morning\b/gi, 'good morning ☀️'],
+      [/\bgood night\b/gi, 'good night 🌙'],
+      [/\brocket\b/gi, 'rocket 🚀'],
+      [/\bidea\b/gi, 'idea 💡'],
+      [/\bwork\b/gi, 'work 💻'],
+      [/\bfood\b/gi, 'food 🍕'],
+    ];
+    for (const [re, rep] of emojiPairs) {
+      out = out.replace(re, rep);
+    }
+    return /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(out) ? out : `${out} ✨`;
   }
 
   if (action === 'casual') {
@@ -1046,6 +1128,9 @@ export const WRITING_ASSIST_OPTIONS: Array<{ id: WritingAssistAction; label: str
   { id: 'formal', label: 'Formal' },
   { id: 'friendly', label: 'Friendly' },
   { id: 'confident', label: 'Confident' },
+  { id: 'polite', label: 'Polite' },
+  { id: 'witty', label: 'Witty' },
+  { id: 'emojify', label: 'Emoji' },
   { id: 'casual', label: 'Casual' },
   { id: 'concise', label: 'Concise' },
   { id: 'expand', label: 'Expand' },

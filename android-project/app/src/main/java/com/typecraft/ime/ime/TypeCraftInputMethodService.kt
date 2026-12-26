@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.SystemClock
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -71,6 +72,9 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
     private var predictions by mutableStateOf<List<String>>(emptyList())
     private var isVoiceListening by mutableStateOf(false)
     private var voicePartialText by mutableStateOf("")
+    private var writingAssistPreview by mutableStateOf("")
+    private var activeAppPackage by mutableStateOf<String?>(null)
+    private var isDarkScreen by mutableStateOf(false)
 
     private val keystrokeTimestamps = ArrayDeque<Long>()
 
@@ -81,6 +85,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        updateScreenDarkMode(resources.configuration)
         soundEngine = MechanicalSoundEngine(this)
         hapticManager = HapticFeedbackManager(this)
         clipboardHistoryManager = ClipboardHistoryManager(
@@ -132,7 +137,12 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     activeLayer = activeLayer,
                     onLayerChange = { nextLayer -> activeLayer = nextLayer },
                     activeDrawer = activeDrawer,
-                    onDrawerChange = { nextDrawer -> activeDrawer = nextDrawer },
+                    onDrawerChange = { nextDrawer ->
+                        activeDrawer = nextDrawer
+                        if (nextDrawer == ToolbarDrawer.ASSIST) {
+                            refreshWritingAssistPreview()
+                        }
+                    },
                     uiResetToken = uiResetToken,
                     shiftMode = shiftMode,
                     enterActionType = enterActionType,
@@ -140,6 +150,9 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     predictions = predictions,
                     isVoiceListening = isVoiceListening,
                     voicePartialText = voicePartialText,
+                    writingAssistPreview = writingAssistPreview,
+                    activeAppPackage = activeAppPackage,
+                    isDarkScreen = isDarkScreen,
                     clipboardItems = clipboardHistoryManager.items,
                     onKeyFeedback = { audioKind -> triggerFeedback(audioKind) },
                     onCommitText = { text -> handleCommitText(text) },
@@ -167,7 +180,8 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     onTogglePinClipboard = { id -> clipboardHistoryManager.togglePin(id) },
                     onDeleteClipboard = { id -> clipboardHistoryManager.remove(id) },
                     onUpdateSetting = { key, value -> applyPreferenceUpdate(key, value) },
-                    onApplyWritingAssist = { action -> applyWritingAssistToSelection(action) },
+                    onSwipeWord = { letters -> handleSwipeWord(letters) },
+                    onApplyWritingAssist = { action -> applyWritingAssist(action) },
                     onSelectAll = {
                         currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
                     },
@@ -193,6 +207,8 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        activeAppPackage = info?.packageName
+        updateScreenDarkMode(resources.configuration)
         clipboardHistoryManager.start()
         enterActionType = EnterActionType.fromEditorInfo(info)
         resetToPrimaryAlphabetScreen()
@@ -233,6 +249,9 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
         if (shiftMode != ShiftState.CAPS_LOCK) {
             updateAutoCapitalization()
         }
+        if (activeDrawer == ToolbarDrawer.ASSIST) {
+            refreshWritingAssistPreview()
+        }
         refreshPredictions()
     }
 
@@ -244,6 +263,15 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
         clipboardHistoryManager.stop()
         soundEngine.release()
         super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateScreenDarkMode(newConfig)
+    }
+
+    private fun updateScreenDarkMode(config: Configuration) {
+        isDarkScreen = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
 
     private fun resetToPrimaryAlphabetScreen() {
@@ -459,12 +487,67 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
         }
     }
 
-    private fun applyWritingAssistToSelection(action: String) {
+    private fun refreshWritingAssistPreview() {
+        val ic = currentInputConnection ?: run {
+            writingAssistPreview = ""
+            return
+        }
+        val selected = ic.getSelectedText(0)?.toString()?.trim().orEmpty()
+        if (selected.isNotEmpty()) {
+            writingAssistPreview = selected
+            return
+        }
+        val before = ic.getTextBeforeCursor(200, 0)?.toString().orEmpty()
+        val after = ic.getTextAfterCursor(100, 0)?.toString().orEmpty()
+        writingAssistPreview = (before + after).trim()
+    }
+
+    private fun handleSwipeWord(letters: List<String>) {
+        if (!currentSettings.swipeTypingEnabled || activeLayer != KeyboardLayer.ALPHABET) return
+        val ic = currentInputConnection ?: return
+        val candidates = predictionEngine.decodeSwipeCandidates(letters, limit = 3)
+        val rawWord = candidates.firstOrNull() ?: return
+
+        val cased = when (shiftMode) {
+            ShiftState.CAPS_LOCK -> rawWord.uppercase()
+            ShiftState.ONCE -> rawWord.replaceFirstChar { it.uppercase() }
+            else -> rawWord
+        }
+        val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+        val leadingSpace = if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
+
+        ic.commitText("$leadingSpace$cased ", 1)
+        predictionEngine.recordWordUsage(rawWord)
+        triggerFeedback(KeyAudioKind.SPACE)
+        recordKeystroke(cased.length + 1)
+        if (shiftMode == ShiftState.ONCE) {
+            shiftMode = ShiftState.OFF
+        }
+        updateAutoCapitalization()
+        refreshPredictions()
+    }
+
+    private fun applyWritingAssist(action: String) {
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)?.toString().orEmpty()
-        if (selected.isEmpty()) return
-        val transformed = WritingAssistEngine.apply(selected, action)
-        ic.commitText(transformed, 1)
+        if (selected.isNotEmpty()) {
+            val transformed = WritingAssistEngine.apply(selected, action)
+            ic.commitText(transformed, 1)
+            recordKeystroke(transformed.length)
+        } else {
+            val before = ic.getTextBeforeCursor(400, 0)?.toString().orEmpty()
+            val after = ic.getTextAfterCursor(100, 0)?.toString().orEmpty()
+            val full = before + after
+            if (full.isBlank()) return
+            val transformed = WritingAssistEngine.apply(full, action)
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(before.length, after.length)
+            ic.commitText(transformed, 1)
+            ic.endBatchEdit()
+            recordKeystroke(transformed.length)
+        }
+        updateAutoCapitalization()
+        refreshWritingAssistPreview()
         refreshPredictions()
     }
 
@@ -501,6 +584,8 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                 "inlineCalculatorEnabled" -> prefsRepo.setInlineCalculatorEnabled(value as Boolean)
                 "textShortcutsEnabled" -> prefsRepo.setTextShortcutsEnabled(value as Boolean)
                 "reduceMotionEnabled" -> prefsRepo.setReduceMotionEnabled(value as Boolean)
+                "swipeTypingEnabled" -> prefsRepo.setSwipeTypingEnabled(value as Boolean)
+                "dynamicThemeEnabled" -> prefsRepo.setDynamicThemeEnabled(value as Boolean)
             }
         }
     }
@@ -524,6 +609,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
 
     private fun selectSkin(skinId: String) {
         lifecycleScope.launch {
+            prefsRepo.setDynamicThemeEnabled(false)
             prefsRepo.setSkinId(skinId)
         }
     }

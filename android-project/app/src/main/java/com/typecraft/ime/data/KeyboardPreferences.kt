@@ -50,6 +50,8 @@ data class KeyboardSettings(
     val autoSpaceAfterPunctuation: Boolean = false,
     val emojiButtonEnabled: Boolean = true,
     val cursorScrubEnabled: Boolean = true,
+    val swipeTypingEnabled: Boolean = true,
+    val dynamicThemeEnabled: Boolean = true,
     val incognitoMode: Boolean = false,
     val longPressDelayMs: Int = 360,
     val settingsLongPressKey: String = "comma",
@@ -92,6 +94,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
         val AUTO_SPACE_PUNCT = booleanPreferencesKey("auto_space_after_punctuation")
         val EMOJI_BUTTON_ENABLED = booleanPreferencesKey("emoji_button_enabled")
         val CURSOR_SCRUB_ENABLED = booleanPreferencesKey("cursor_scrub_enabled")
+        val SWIPE_TYPING_ENABLED = booleanPreferencesKey("swipe_typing_enabled")
+        val DYNAMIC_THEME_ENABLED = booleanPreferencesKey("dynamic_theme_enabled")
         val INCOGNITO_MODE = booleanPreferencesKey("incognito_mode")
         val LONG_PRESS_DELAY_MS = intPreferencesKey("long_press_delay_ms")
         val SETTINGS_LONG_PRESS_KEY = stringPreferencesKey("settings_long_press_key")
@@ -139,6 +143,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
             autoSpaceAfterPunctuation = prefs[Keys.AUTO_SPACE_PUNCT] ?: false,
             emojiButtonEnabled = prefs[Keys.EMOJI_BUTTON_ENABLED] ?: true,
             cursorScrubEnabled = prefs[Keys.CURSOR_SCRUB_ENABLED] ?: true,
+            swipeTypingEnabled = prefs[Keys.SWIPE_TYPING_ENABLED] ?: true,
+            dynamicThemeEnabled = prefs[Keys.DYNAMIC_THEME_ENABLED] ?: true,
             incognitoMode = prefs[Keys.INCOGNITO_MODE] ?: false,
             longPressDelayMs = (prefs[Keys.LONG_PRESS_DELAY_MS] ?: 360).coerceIn(200, 600),
             settingsLongPressKey = prefs[Keys.SETTINGS_LONG_PRESS_KEY] ?: "comma",
@@ -237,6 +243,14 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
     suspend fun setCursorScrubEnabled(enabled: Boolean) {
         context.keyboardDataStore.edit { it[Keys.CURSOR_SCRUB_ENABLED] = enabled }
+    }
+
+    suspend fun setSwipeTypingEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.SWIPE_TYPING_ENABLED] = enabled }
+    }
+
+    suspend fun setDynamicThemeEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.DYNAMIC_THEME_ENABLED] = enabled }
     }
 
     suspend fun setIncognitoMode(enabled: Boolean) {

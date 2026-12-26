@@ -345,8 +345,10 @@ fun CompanionScreen(
                     ToggleRow("Double-Space Period", "Tap space twice to insert period + space", settings.doubleSpacePeriod, ink, muted, viewModel::setDoubleSpacePeriod)
                     ToggleRow("Auto-Space Punctuation", "Add space automatically after comma & period", settings.autoSpaceAfterPunctuation, ink, muted, viewModel::setAutoSpaceAfterPunctuation)
                     ToggleRow("Spacebar Cursor Scrub", "Drag across Spacebar to move cursor", settings.cursorScrubEnabled, ink, muted, viewModel::setCursorScrubEnabled)
+                    ToggleRow("Swipe / Glide Typing", "Slide finger across letters to type full words", settings.swipeTypingEnabled, ink, muted, viewModel::setSwipeTypingEnabled)
                     ToggleRow("Floating Key Popup", "Show enlarged letter bubble on press", settings.showKeyPopup, ink, muted, viewModel::setShowKeyPopup)
                     ToggleRow("Alternate Key Hints", "Show subtle secondary character hints", settings.showAltHints, ink, muted, viewModel::setShowAltHints)
+                    ToggleRow("Dynamic App Theme", "Auto-adjust colors to active app & dark/light screen", settings.dynamicThemeEnabled, ink, muted, viewModel::setDynamicThemeEnabled)
                     ToggleRow("Fast Typing Mode", "Reduce key animations for lowest latency", settings.reduceMotionEnabled, ink, muted, viewModel::setReduceMotionEnabled)
                     ToggleRow("Collapse Top Toolbar", "Start minimized to a slim 10.dp pill", settings.toolbarCollapsed, ink, muted, viewModel::setToolbarCollapsed)
                     ToggleRow("Incognito Mode", "Pause clipboard history and prediction learning", settings.incognitoMode, ink, muted, viewModel::setIncognitoMode)
@@ -369,6 +371,14 @@ fun CompanionScreen(
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = ink,
+                    )
+                    ToggleRow(
+                        title = "Dynamic App & Screen Theme",
+                        subtitle = "Matches WhatsApp, YouTube, Mail, dark/light screen & wallpaper colors automatically",
+                        checked = settings.dynamicThemeEnabled,
+                        ink = ink,
+                        muted = muted,
+                        onCheckedChange = viewModel::setDynamicThemeEnabled,
                     )
 
                     Row(

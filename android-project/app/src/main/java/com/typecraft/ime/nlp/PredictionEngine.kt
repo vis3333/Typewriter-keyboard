@@ -218,6 +218,96 @@ class PredictionEngine {
         return activePrefixLength(window)
     }
 
+    /**
+     * Decodes a continuous glide/swipe path across alphabet keys into the best matching word.
+     */
+    fun decodeSwipePath(visitedLetters: List<String>): String? =
+        decodeSwipeCandidates(visitedLetters, limit = 1).firstOrNull()
+
+    /**
+     * Returns up to [limit] ranked word candidates for a swipe path across alphabet keys.
+     * Supports adjacent-key start/end tolerance, double-letter forgiveness, and user frequency boosts.
+     */
+    fun decodeSwipeCandidates(visitedLetters: List<String>, limit: Int = 3): List<String> {
+        if (visitedLetters.size < 2) return emptyList()
+        val compressed = ArrayList<Char>(visitedLetters.size)
+        for (raw in visitedLetters) {
+            val ch = raw.firstOrNull()?.lowercaseChar() ?: continue
+            if (!ch.isLetter()) continue
+            if (compressed.isEmpty() || compressed.last() != ch) {
+                compressed.add(ch)
+            }
+        }
+        if (compressed.size < 2) return emptyList()
+
+        val first = compressed.first()
+        val last = compressed.last()
+        val compressedStr = String(compressed.toCharArray())
+        val scored = ArrayList<Pair<String, Double>>()
+
+        for ((index, candidate) in seedVocabulary.withIndex()) {
+            val w = candidate.lowercase()
+            if (w.length < 2 || !w.all { it.isLetter() }) continue
+            val firstExact = w.first() == first
+            val lastExact = w.last() == last
+            if (!firstExact && !isAdjacentKey(w.first(), first)) continue
+            if (!lastExact && !isAdjacentKey(w.last(), last)) continue
+
+            var pIdx = 0
+            var matched = 0.0
+            for (i in w.indices) {
+                val target = w[i]
+                if (i > 0 && target == w[i - 1]) {
+                    matched += 0.9
+                    continue
+                }
+                val found = compressedStr.indexOf(target, startIndex = pIdx)
+                if (found != -1) {
+                    matched += 1.0
+                    pIdx = found + 1
+                } else if (i > 0 && i < w.lastIndex && pIdx < compressedStr.length) {
+                    // Mild credit if the glide passed through an adjacent key near the expected position
+                    val adjIdx = (pIdx until compressedStr.length).firstOrNull { idx ->
+                        isAdjacentKey(compressedStr[idx], target)
+                    }
+                    if (adjIdx != null) {
+                        matched += 0.55
+                        pIdx = adjIdx + 1
+                    }
+                }
+            }
+
+            val coverage = matched / w.length.toDouble()
+            if (coverage < 0.72) continue
+            val exactEndsBonus = (if (firstExact) 0.25 else 0.0) + (if (lastExact) 0.25 else 0.0)
+            val lengthPenalty = kotlin.math.abs(w.length - compressed.size) * 0.08
+            val freqBonus = ((seedVocabulary.size - index).toDouble() / seedVocabulary.size) * 0.22
+            val userBoost = ((userFrequency[w] ?: 0) * 0.06).coerceAtMost(0.4)
+            val score = coverage + exactEndsBonus + freqBonus + userBoost - lengthPenalty
+            scored.add(candidate to score)
+        }
+
+        // Also match 2-letter common words cleanly on short swipes
+        if (compressed.size == 2 && scored.isEmpty()) {
+            val pair = compressedStr
+            if (isKnownWord(pair)) return listOf(pair)
+        }
+
+        return scored
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .distinct()
+            .take(limit)
+    }
+
+    private fun isAdjacentKey(a: Char, b: Char): Boolean {
+        val ca = qwertyCoords[a] ?: return false
+        val cb = qwertyCoords[b] ?: return false
+        val dx = ca.first - cb.first
+        val dy = ca.second - cb.second
+        return dx * dx + dy * dy <= 2.3f
+    }
+
     /** Safe recursive-descent arithmetic evaluator (+ - * / % parentheses). */
     fun evaluateInlineMath(rawExpr: String): String? {
         val expr = rawExpr.replace("×", "*").replace("÷", "/").replace(" ", "")
@@ -424,6 +514,15 @@ class PredictionEngine {
     companion object {
         private val mathExprRegex = Regex("([0-9][0-9.+\\-*/%() ×÷]*[+\\-*/%×÷][0-9.+\\-*/%() ×÷]*)=$")
         private val defaultStarters = listOf("the", "I", "you")
+
+        private val qwertyCoords = mapOf(
+            'q' to (0.0f to 0.0f), 'w' to (1.0f to 0.0f), 'e' to (2.0f to 0.0f), 'r' to (3.0f to 0.0f), 't' to (4.0f to 0.0f),
+            'y' to (5.0f to 0.0f), 'u' to (6.0f to 0.0f), 'i' to (7.0f to 0.0f), 'o' to (8.0f to 0.0f), 'p' to (9.0f to 0.0f),
+            'a' to (0.3f to 1.0f), 's' to (1.3f to 1.0f), 'd' to (2.3f to 1.0f), 'f' to (3.3f to 1.0f), 'g' to (4.3f to 1.0f),
+            'h' to (5.3f to 1.0f), 'j' to (6.3f to 1.0f), 'k' to (7.3f to 1.0f), 'l' to (8.3f to 1.0f),
+            'z' to (0.8f to 2.0f), 'x' to (1.8f to 2.0f), 'c' to (2.8f to 2.0f), 'v' to (3.8f to 2.0f),
+            'b' to (4.8f to 2.0f), 'n' to (5.8f to 2.0f), 'm' to (6.8f to 2.0f),
+        )
 
         private val defaultShortcuts = mapOf(
             "omw" to "On my way!",

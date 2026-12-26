@@ -6,6 +6,7 @@ import {
   ArrowUp,
   ClipboardCopy,
   ClipboardPaste,
+  Delete,
   Languages,
   Loader2,
   Pin,
@@ -48,6 +49,7 @@ export interface ClipboardItem {
 }
 
 export interface KeyboardSettingsState {
+  dynamicThemeEnabled: boolean;
   emojiButtonEnabled: boolean;
   voiceButtonEnabled: boolean;
   handsFreeVoiceEnabled: boolean;
@@ -100,6 +102,7 @@ export function KeyboardSettingsPanel({
   const [section, setSection] = useState<'toggles' | 'gestures' | 'layout'>('toggles');
 
   const toggleItems: Array<{ key: keyof KeyboardSettingsState; label: string }> = [
+    { key: 'dynamicThemeEnabled', label: 'Dynamic App Theme' },
     { key: 'emojiButtonEnabled', label: 'Gboard Emoji Key' },
     { key: 'voiceButtonEnabled', label: 'Speak to Type Mic' },
     { key: 'handsFreeVoiceEnabled', label: 'Hands-Free Typing' },
@@ -362,6 +365,9 @@ const AI_ASSIST_MODES: Array<{ id: AiAssistMode; label: string }> = [
   { id: 'formal', label: 'Professional' },
   { id: 'friendly', label: 'Friendly' },
   { id: 'confident', label: 'Confident' },
+  { id: 'polite', label: 'Polite' },
+  { id: 'witty', label: 'Witty' },
+  { id: 'emojify', label: 'Emoji' },
   { id: 'casual', label: 'Casual' },
   { id: 'concise', label: 'Shorten' },
   { id: 'expand', label: 'Expand' },
@@ -376,6 +382,9 @@ export function WritingAssistPanel({
   aiEnabled,
   aiLoading,
   aiError,
+  sourcePreview,
+  canUndo,
+  onUndo,
   smartReplies,
   onApply,
   onApplyAi,
@@ -388,6 +397,9 @@ export function WritingAssistPanel({
   aiEnabled: boolean;
   aiLoading: boolean;
   aiError: string | null;
+  sourcePreview?: string;
+  canUndo?: boolean;
+  onUndo?: () => void;
   smartReplies: string[];
   onApply: (action: WritingAssistAction) => void;
   onApplyAi: (mode: AiAssistMode) => void;
@@ -416,7 +428,7 @@ export function WritingAssistPanel({
         <div className="flex items-center gap-1">
           {([
             { id: 'ai', label: 'AI Assist' },
-            { id: 'offline', label: 'Offline Tools' },
+            { id: 'offline', label: 'Offline Tones' },
             { id: 'translate', label: 'Translate' },
           ] as const).map((item) => (
             <button
@@ -435,12 +447,50 @@ export function WritingAssistPanel({
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {aiLoading && <Loader2 className="h-3.5 w-3.5 animate-spin opacity-80" />}
-          <button type="button" onClick={onClose} aria-label="Close Writing Assist" className="flex h-6 w-6 items-center justify-center rounded hover:opacity-75 cursor-pointer">
-            <X className="h-3.5 w-3.5" />
+          {onUndo && (
+            <button
+              type="button"
+              disabled={!canUndo}
+              onClick={onUndo}
+              aria-label="Undo last rewrite"
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium disabled:opacity-40 cursor-pointer"
+              style={{
+                backgroundColor: theme.keyFace,
+                color: theme.keyText,
+                border: `1px solid ${theme.keyBorder}`,
+              }}
+            >
+              <Undo2 className="h-3 w-3" />
+              <span>Undo</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Writing Assist"
+            className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold cursor-pointer hover:opacity-90"
+            style={{ backgroundColor: theme.accentFace, color: theme.accentText }}
+          >
+            <X className="h-3 w-3" />
+            <span>Close</span>
           </button>
         </div>
+      </div>
+
+      <div
+        className="mb-2 rounded-lg border px-2.5 py-1.5 text-[11px]"
+        style={{
+          backgroundColor: theme.keyFace,
+          borderColor: theme.keyBorder,
+          color: sourcePreview?.trim() ? theme.keyText : theme.toolbarMuted,
+        }}
+      >
+        <span className="mr-1.5 text-[10px] font-semibold uppercase tracking-wide opacity-65">Reframing:</span>
+        <span className="line-clamp-2">
+          {sourcePreview?.trim() || 'Type or select text above to reframe into different tones'}
+        </span>
       </div>
 
       {aiError && (
@@ -681,11 +731,17 @@ export function EmojiKaomojiPanel({
   recentEmojis,
   onPick,
   onClose,
+  onBackspace,
+  variant = 'drawer',
+  minHeightPx,
 }: {
   theme: KeyboardThemeSpec;
   recentEmojis: string[];
   onPick: (text: string, isEmoji?: boolean) => void;
   onClose: () => void;
+  onBackspace?: () => void;
+  variant?: 'inPlace' | 'drawer';
+  minHeightPx?: number;
 }) {
   const [tab, setTab] = useState<'emoji' | 'kaomoji' | 'symbols'>('emoji');
   const [category, setCategory] = useState<EmojiCategoryId>('smileys');
@@ -710,15 +766,31 @@ export function EmojiKaomojiPanel({
     );
   }, [category, query, recentEmojis, skinTone]);
 
+  const isInPlace = variant === 'inPlace';
+
   return (
     <div
-      className="px-3 py-2.5 sm:px-4"
-      style={{ backgroundColor: theme.toolbarBg, borderBottom: `1px solid ${theme.toolbarBorder}`, color: theme.toolbarText }}
+      className={isInPlace ? 'flex w-full flex-col gap-2' : 'px-3 py-2.5 sm:px-4'}
+      style={
+        isInPlace
+          ? {
+              height: minHeightPx ? `${minHeightPx}px` : '268px',
+              color: theme.toolbarText,
+            }
+          : {
+              backgroundColor: theme.toolbarBg,
+              borderBottom: `1px solid ${theme.toolbarBorder}`,
+              color: theme.toolbarText,
+            }
+      }
+      role="region"
+      aria-label="Emoji palette"
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex gap-1">
+      {/* Top Search & Mode Strip */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1">
           {([
-            { id: 'emoji', label: `Emoji (${FULL_EMOJI_CATALOG.length})` },
+            { id: 'emoji', label: `Emoji` },
             { id: 'kaomoji', label: 'Kaomoji' },
             { id: 'symbols', label: 'Symbols' },
           ] as const).map((t) => (
@@ -738,15 +810,14 @@ export function EmojiKaomojiPanel({
         </div>
 
         {tab === 'emoji' && (
-          <div className="relative min-w-0 flex-1 max-w-[260px]">
+          <div className="relative min-w-[140px] flex-1 max-w-[280px]">
             <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-55" />
             <input
               type="text"
-              autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.stopPropagation()}
-              placeholder="Search all emojis..."
+              placeholder={`Search ${FULL_EMOJI_CATALOG.length} emojis...`}
               aria-label="Search emoji"
               className="h-7 w-full rounded-lg border pl-7 pr-6 text-[11px] focus:outline-none"
               style={{
@@ -768,45 +839,83 @@ export function EmojiKaomojiPanel({
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close emoji panel"
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold cursor-pointer hover:opacity-90"
-          style={{ backgroundColor: theme.accentFace, color: theme.accentText }}
-        >
-          <span>Done</span>
-        </button>
+        {tab === 'emoji' && (
+          <div
+            className="hidden shrink-0 items-center gap-0.5 rounded-lg px-1 py-0.5 sm:flex"
+            style={{ backgroundColor: 'rgba(128,128,128,0.1)' }}
+            aria-label="Skin tone selector"
+          >
+            {SKIN_TONES.map((tone) => {
+              const active = skinTone === tone.modifier;
+              return (
+                <button
+                  key={tone.id}
+                  type="button"
+                  onClick={() => setSkinTone(tone.modifier)}
+                  title={`Skin tone: ${tone.label}`}
+                  aria-label={`Skin tone ${tone.label}`}
+                  className="flex h-6 w-6 items-center justify-center rounded text-sm transition-transform hover:scale-110 cursor-pointer"
+                  style={{
+                    backgroundColor: active ? `${theme.accentFace}30` : 'transparent',
+                  }}
+                >
+                  {tone.sample}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {!isInPlace && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close emoji panel"
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold cursor-pointer hover:opacity-90"
+            style={{ backgroundColor: theme.accentFace, color: theme.accentText }}
+          >
+            <span>Done</span>
+          </button>
+        )}
       </div>
 
+      {/* Quick Search Tags */}
       {tab === 'emoji' && (
-        <div className="mb-1.5 flex flex-wrap items-center gap-1">
-          {['love', 'laugh', 'india', 'fire', 'party', 'sad', 'food', 'ok'].map((tag) => {
-            const active = query.trim().toLowerCase() === tag;
-            return (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => setQuery(active ? '' : tag)}
-                className="rounded-md px-2 py-0.5 text-[10px] font-medium cursor-pointer"
-                style={{
-                  backgroundColor: active ? theme.accentFace : theme.keyFace,
-                  color: active ? theme.accentText : theme.toolbarMuted,
-                  border: `1px solid ${active ? theme.accentFace : theme.keyBorder}`,
-                }}
-              >
-                {tag}
-              </button>
-            );
-          })}
+        <div className="flex shrink-0 items-center justify-between gap-2">
+          <div className="studio-scroll flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0.5">
+            {['love', 'laugh', 'india', 'fire', 'party', 'sad', 'food', 'ok'].map((tag) => {
+              const active = query.trim().toLowerCase() === tag;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => setQuery(active ? '' : tag)}
+                  className="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: active ? theme.accentFace : theme.keyFace,
+                    color: active ? theme.accentText : theme.toolbarMuted,
+                    border: `1px solid ${active ? theme.accentFace : theme.keyBorder}`,
+                  }}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+          {query.trim() && (
+            <span className="shrink-0 text-[10px]" style={{ color: theme.toolbarMuted }}>
+              {filteredEmojis.length} found
+            </span>
+          )}
         </div>
       )}
 
-      {tab === 'emoji' && (
-        <>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            {!query ? (
-              <div className="studio-scroll flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pb-0.5">
+      {/* Main Scrollable Emoji / Kaomoji / Symbols Grid */}
+      <div className={isInPlace ? 'studio-scroll min-h-0 flex-1 overflow-y-auto pr-0.5' : ''}>
+        {tab === 'emoji' && (
+          <>
+            {!isInPlace && !query && (
+              <div className="studio-scroll mb-2 flex items-center gap-0.5 overflow-x-auto pb-0.5">
                 {EMOJI_CATEGORIES.map((cat) => {
                   const active = category === cat.id;
                   return (
@@ -829,73 +938,131 @@ export function EmojiKaomojiPanel({
                   );
                 })}
               </div>
-            ) : (
-              <span className="text-[11px]" style={{ color: theme.toolbarMuted }}>
-                {filteredEmojis.length} matches for &ldquo;{query.trim()}&rdquo;
-              </span>
             )}
 
-            <div className="hidden shrink-0 items-center gap-0.5 rounded-lg px-1 py-0.5 sm:flex" style={{ backgroundColor: 'rgba(128,128,128,0.1)' }} aria-label="Skin tone selector">
-              {SKIN_TONES.map((tone) => {
-                const active = skinTone === tone.modifier;
-                return (
+            {filteredEmojis.length === 0 ? (
+              <p className="py-8 text-center text-[11px]" style={{ color: theme.toolbarMuted }}>
+                {category === 'recent' ? 'Tap any emoji to save it here in Recents.' : 'No matching emoji found.'}
+              </p>
+            ) : (
+              <div
+                className={`grid grid-cols-8 gap-1 sm:grid-cols-10 md:grid-cols-12 ${
+                  isInPlace ? '' : 'studio-scroll max-h-52 overflow-y-auto pr-0.5'
+                }`}
+              >
+                {filteredEmojis.map((em, idx) => (
                   <button
-                    key={tone.id}
+                    key={`${category}-${idx}-${em}`}
                     type="button"
-                    onClick={() => setSkinTone(tone.modifier)}
-                    title={`Skin tone: ${tone.label}`}
-                    aria-label={`Skin tone ${tone.label}`}
-                    className="flex h-6 w-6 items-center justify-center rounded text-sm transition-transform hover:scale-110 cursor-pointer"
-                    style={{
-                      backgroundColor: active ? `${theme.accentFace}30` : 'transparent',
-                    }}
+                    onClick={() => onPick(em, true)}
+                    className="flex h-9 items-center justify-center rounded-lg text-[21px] leading-none transition-transform hover:scale-110 active:scale-95 cursor-pointer"
+                    style={{ backgroundColor: 'rgba(128,128,128,0.08)' }}
                   >
-                    {tone.sample}
+                    {em}
                   </button>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {tab === 'kaomoji' && (
+          <div className={`grid grid-cols-2 gap-1.5 sm:grid-cols-4 ${isInPlace ? '' : 'studio-scroll max-h-48 overflow-y-auto'}`}>
+            {KAOMOJI_LIST.map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => onPick(k, false)}
+                className="h-9 truncate rounded-lg px-2 text-xs font-medium cursor-pointer"
+                style={{ backgroundColor: theme.keyFace, color: theme.keyText, border: `1px solid ${theme.keyBorder}` }}
+              >
+                {k}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tab === 'symbols' && (
+          <div className={`grid grid-cols-8 gap-1 sm:grid-cols-10 ${isInPlace ? '' : 'studio-scroll max-h-48 overflow-y-auto'}`}>
+            {FANCY_SYMBOLS.map((sym) => (
+              <button
+                key={sym}
+                type="button"
+                onClick={() => onPick(sym, false)}
+                className="flex h-9 items-center justify-center rounded-lg text-base font-medium cursor-pointer"
+                style={{ backgroundColor: theme.keyFace, color: theme.keyText, border: `1px solid ${theme.keyBorder}` }}
+              >
+                {sym}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Samsung-Style Bottom Bar: ABC | Category Tabs | Backspace */}
+      {isInPlace && (
+        <div
+          className="flex shrink-0 items-center gap-1.5 border-t pt-2"
+          style={{ borderColor: theme.toolbarBorder }}
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Return to letters keyboard"
+            className="flex h-10 shrink-0 items-center justify-center rounded-lg px-3.5 text-xs font-bold tracking-wide transition-transform active:scale-95 cursor-pointer"
+            style={{
+              backgroundColor: theme.modifierFace,
+              color: theme.modifierText,
+              border: `1px solid ${theme.keyBorder}`,
+              boxShadow: `0 2px 0 0 ${theme.modifierBevel}`,
+            }}
+          >
+            ABC
+          </button>
+
+          <div className="studio-scroll flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-0.5">
+            {EMOJI_CATEGORIES.map((cat) => {
+              const active = tab === 'emoji' && !query && category === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setTab('emoji');
+                    setQuery('');
+                    setCategory(cat.id);
+                  }}
+                  title={cat.label}
+                  aria-label={cat.label}
+                  aria-pressed={active}
+                  className="flex h-10 min-w-9 shrink-0 flex-1 items-center justify-center rounded-lg text-[18px] transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: active ? `${theme.accentFace}22` : 'transparent',
+                    borderBottom: active ? `2.5px solid ${theme.accentFace}` : '2.5px solid transparent',
+                  }}
+                >
+                  {cat.icon}
+                </button>
+              );
+            })}
           </div>
 
-          {filteredEmojis.length === 0 ? (
-            <p className="py-5 text-center text-[11px]" style={{ color: theme.toolbarMuted }}>
-              {category === 'recent' ? 'Tap any emoji to save it here in Recents.' : 'No matching emoji found.'}
-            </p>
-          ) : (
-            <div className="studio-scroll grid max-h-52 grid-cols-8 gap-1 overflow-y-auto pr-0.5 sm:grid-cols-10 md:grid-cols-12">
-              {filteredEmojis.map((em, idx) => (
-                <button
-                  key={`${category}-${idx}-${em}`}
-                  type="button"
-                  onClick={() => onPick(em, true)}
-                  className="flex h-9 items-center justify-center rounded-lg text-xl transition-transform hover:scale-110 active:scale-95 cursor-pointer"
-                  style={{ backgroundColor: 'rgba(128,128,128,0.08)' }}
-                >
-                  {em}
-                </button>
-              ))}
-            </div>
+          {onBackspace && (
+            <button
+              type="button"
+              onClick={onBackspace}
+              aria-label="Backspace"
+              className="flex h-10 w-11 shrink-0 items-center justify-center rounded-lg transition-transform active:scale-95 cursor-pointer"
+              style={{
+                backgroundColor: theme.modifierFace,
+                color: theme.modifierText,
+                border: `1px solid ${theme.keyBorder}`,
+                boxShadow: `0 2px 0 0 ${theme.modifierBevel}`,
+              }}
+            >
+              <Delete className="h-4.5 w-4.5" strokeWidth={1.9} />
+            </button>
           )}
-        </>
-      )}
-
-      {tab === 'kaomoji' && (
-        <div className="studio-scroll grid max-h-48 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-4">
-          {KAOMOJI_LIST.map((k) => (
-            <button key={k} type="button" onClick={() => onPick(k, false)} className="h-9 truncate rounded-lg px-2 text-xs font-medium cursor-pointer" style={{ backgroundColor: theme.keyFace, color: theme.keyText, border: `1px solid ${theme.keyBorder}` }}>
-              {k}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {tab === 'symbols' && (
-        <div className="studio-scroll grid max-h-48 grid-cols-8 gap-1 overflow-y-auto sm:grid-cols-10">
-          {FANCY_SYMBOLS.map((sym) => (
-            <button key={sym} type="button" onClick={() => onPick(sym, false)} className="flex h-9 items-center justify-center rounded-lg text-base font-medium cursor-pointer" style={{ backgroundColor: theme.keyFace, color: theme.keyText, border: `1px solid ${theme.keyBorder}` }}>
-              {sym}
-            </button>
-          ))}
         </div>
       )}
     </div>

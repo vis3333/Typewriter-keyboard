@@ -7,6 +7,9 @@ export type AiAssistMode =
   | 'summarize'
   | 'friendly'
   | 'confident'
+  | 'polite'
+  | 'witty'
+  | 'emojify'
   | 'bullet'
   | 'fix_grammar';
 

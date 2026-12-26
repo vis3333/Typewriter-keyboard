@@ -205,7 +205,17 @@ fun MechanicalKeycap(
                             }
 
                             PointerEventType.Move -> {
-                                val x = event.changes.firstOrNull()?.position?.x ?: pressStartX
+                                val firstChange = event.changes.firstOrNull()
+                                if (firstChange?.isConsumed == true) {
+                                    longPressJob?.cancel()
+                                    longPressJob = null
+                                    isPressed = false
+                                    showAltMenu = false
+                                    longPressDigitActive = false
+                                    longPressTriggered = true
+                                    continue
+                                }
+                                val x = firstChange?.position?.x ?: pressStartX
                                 if (latestOnSwipeLeft != null && !swipedLeft && isPressed && (pressStartX - x) >= swipeLeftThresholdPx) {
                                     swipedLeft = true
                                     longPressTriggered = true
@@ -224,10 +234,20 @@ fun MechanicalKeycap(
                             }
 
                             PointerEventType.Release -> {
+                                val wasConsumed = event.changes.firstOrNull()?.isConsumed == true
                                 longPressJob?.cancel()
                                 longPressJob = null
                                 isPressed = false
-                                if (swipedLeft) {
+                                if (wasConsumed) {
+                                    showAltMenu = false
+                                    longPressDigitActive = false
+                                    longPressTriggered = false
+                                    swipedLeft = false
+                                    if (repeatActive) {
+                                        repeatActive = false
+                                        latestOnRepeatEnd?.invoke()
+                                    }
+                                } else if (swipedLeft) {
                                     swipedLeft = false
                                 } else if (repeatActive) {
                                     repeatActive = false

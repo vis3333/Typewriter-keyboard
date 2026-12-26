@@ -54,6 +54,24 @@ object WritingAssistEngine {
         "♥‿♥",
     )
 
+    val toneOptions: List<Pair<String, String>> = listOf(
+        "proofread" to "Proofread",
+        "fix_grammar" to "Fix Grammar",
+        "formal" to "Formal",
+        "friendly" to "Friendly",
+        "casual" to "Casual",
+        "confident" to "Confident",
+        "polite" to "Polite",
+        "witty" to "Witty",
+        "emojify" to "Emoji",
+        "concise" to "Concise",
+        "expand" to "Expand",
+        "bullet" to "Bullets",
+        "title_case" to "Title Case",
+        "upper" to "UPPER",
+        "lower" to "lower",
+    )
+
     fun apply(input: String, action: String): String {
         val text = input.trim()
         if (text.isEmpty()) return input
@@ -77,27 +95,79 @@ object WritingAssistEngine {
                 .replace(Regex("\\bdon't\\b", RegexOption.IGNORE_CASE), "do not")
                 .replace(Regex("\\bcan't\\b", RegexOption.IGNORE_CASE), "cannot")
                 .replace(Regex("\\bwon't\\b", RegexOption.IGNORE_CASE), "will not")
+                .replace(Regex("\\bgonna\\b", RegexOption.IGNORE_CASE), "going to")
+                .replace(Regex("\\bwanna\\b", RegexOption.IGNORE_CASE), "want to")
+                .replace(Regex("\\bawesome\\b", RegexOption.IGNORE_CASE), "excellent")
+                .replace(Regex("\\bcool\\b", RegexOption.IGNORE_CASE), "great")
                 .replace("I'm", "I am")
                 .replace(Regex("!+"), ".")
             "friendly" -> fixGrammar(text, ensurePeriod = true)
                 .replace(Regex("\\bHello\\b"), "Hi there")
+                .replace(Regex("\\bPlease let me know\\b", RegexOption.IGNORE_CASE), "Let me know whenever you can")
                 .replace(Regex("\\.$"), "!")
             "confident" -> fixGrammar(text, ensurePeriod = true)
                 .replace(Regex("\\b(just wanted to say that|i think that|maybe|perhaps|sort of|kind of)\\s+", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("\\bsorry to bother you,?\\s*", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("\\bI guess\\s+", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("\\s+"), " ")
                 .trim()
                 .replaceFirstChar { it.uppercase() }
+            "polite" -> {
+                val base = fixGrammar(text, ensurePeriod = true)
+                    .replace(Regex("\\bhey\\b", RegexOption.IGNORE_CASE), "Hello")
+                    .replace(Regex("\\bthanks\\b", RegexOption.IGNORE_CASE), "Thank you so much")
+                    .replace(Regex("\\bcan you\\b", RegexOption.IGNORE_CASE), "Could you kindly")
+                    .replace(Regex("\\bsend me\\b", RegexOption.IGNORE_CASE), "please share")
+                    .replace(Regex("\\bi need\\b", RegexOption.IGNORE_CASE), "I would really appreciate")
+                if (Regex("\\b(please|kindly|thank you|appreciate)\\b", RegexOption.IGNORE_CASE).containsMatchIn(base)) {
+                    base
+                } else {
+                    "Kindly note: ${base.replaceFirstChar { it.lowercase() }}"
+                }
+            }
+            "witty" -> {
+                val base = fixGrammar(text, ensurePeriod = false)
+                    .replace(Regex("\\bvery good\\b", RegexOption.IGNORE_CASE), "chef's kiss")
+                    .replace(Regex("\\bgreat\\b", RegexOption.IGNORE_CASE), "awesome")
+                    .replace(Regex("\\bbusy\\b", RegexOption.IGNORE_CASE), "juggling a hundred tabs")
+                    .replace(Regex("\\bsorry\\b", RegexOption.IGNORE_CASE), "my bad")
+                val cleaned = base.removeSuffix(".").removeSuffix("!")
+                "$cleaned — not bad, right? 😉"
+            }
+            "emojify" -> {
+                var out = fixGrammar(text, ensurePeriod = false)
+                val map = listOf(
+                    "happy" to "happy 😊",
+                    "love" to "love ❤️",
+                    "thanks" to "thanks 🙏",
+                    "thank you" to "thank you 🙏",
+                    "great" to "great 👍",
+                    "awesome" to "awesome 🔥",
+                    "coffee" to "coffee ☕",
+                    "party" to "party 🎉",
+                    "good morning" to "good morning ☀️",
+                    "good night" to "good night 🌙",
+                    "rocket" to "rocket 🚀",
+                    "idea" to "idea 💡",
+                    "work" to "work 💻",
+                    "food" to "food 🍕",
+                )
+                for ((k, v) in map) {
+                    out = out.replace(Regex("\\b$k\\b", RegexOption.IGNORE_CASE), v)
+                }
+                if (!out.any { it.code > 0x2000 }) "$out ✨" else out
+            }
             "casual" -> text
                 .replace("Hello", "Hey")
                 .replace(Regex("\\bThank you\\b", RegexOption.IGNORE_CASE), "Thanks")
                 .replace(Regex("\\bdo not\\b", RegexOption.IGNORE_CASE), "don't")
                 .replace(Regex("\\bcannot\\b", RegexOption.IGNORE_CASE), "can't")
+                .replace(Regex("\\bwill not\\b", RegexOption.IGNORE_CASE), "won't")
                 .replace("I am", "I'm")
                 .removeSuffix(".")
             "concise" -> {
                 val cleaned = text
-                    .replace(Regex("\\b(very|really|actually|basically|definitely)\\s+", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex("\\b(very|really|actually|basically|definitely|just wanted to say that|in order to)\\s+", RegexOption.IGNORE_CASE), "")
                     .replace(Regex("\\b([A-Za-z]+)\\s+\\1\\b", RegexOption.IGNORE_CASE), "$1")
                     .replace(Regex("\\s+"), " ")
                     .trim()

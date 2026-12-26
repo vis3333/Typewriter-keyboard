@@ -75,6 +75,7 @@ import { MechanicalKeycap } from './MechanicalKeycap';
 export interface TypeCraftKeyboardProps {
   theme: KeyboardThemeSpec;
   allSkins: KeyboardThemeSpec[];
+  dynamicAppLabel?: string;
   onThemeChange: (id: string) => void;
   soundProfile: SwitchProfileId;
   onCycleSoundProfile?: () => void;
@@ -157,6 +158,7 @@ type SpeechRecognitionCtor = new () => {
 export function TypeCraftKeyboard({
   theme,
   allSkins,
+  dynamicAppLabel,
   onThemeChange,
   soundProfile,
   onCycleSoundProfile,
@@ -224,6 +226,7 @@ export function TypeCraftKeyboard({
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [aiPredictions, setAiPredictions] = useState<string[]>([]);
   const [trailPoints, setTrailPoints] = useState<TrailPoint[]>([]);
+  const [swipePreview, setSwipePreview] = useState<string | null>(null);
 
   const lastShiftTapRef = useRef<number>(0);
   const lastSpaceTapRef = useRef<number>(0);
@@ -813,7 +816,7 @@ export function TypeCraftKeyboard({
 
   // Glide / Swipe-to-Type handlers on the letter matrix
   const handleMatrixPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!swipeTypingEnabled || mode !== 'letters') return;
+    if (!swipeTypingEnabled || mode !== 'letters' || drawerOpen === 'emoji') return;
     const target = (e.target as HTMLElement).closest<HTMLElement>('[data-key-char]');
     const ch = target?.dataset.keyChar;
     if (!ch || !/[a-zA-Z]/.test(ch)) return;
@@ -825,7 +828,7 @@ export function TypeCraftKeyboard({
   };
 
   const handleMatrixPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!swipeActiveRef.current || !swipeTypingEnabled || mode !== 'letters') return;
+    if (!swipeActiveRef.current || !swipeTypingEnabled || mode !== 'letters' || drawerOpen === 'emoji') return;
     const rect = matrixRef.current?.getBoundingClientRect();
     if (!rect) return;
     pendingPointRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -846,6 +849,10 @@ export function TypeCraftKeyboard({
             const arr = swipeLettersRef.current;
             if (arr[arr.length - 1] !== lower) {
               arr.push(lower);
+              if (arr.length >= 2) {
+                const candidate = decodeSwipePath(arr, personalDictionary, secondaryLang, wordFrequencies);
+                setSwipePreview(candidate);
+              }
             }
           }
         }
@@ -863,14 +870,16 @@ export function TypeCraftKeyboard({
     const visited = [...swipeLettersRef.current];
     swipeLettersRef.current = [];
     setTrailPoints([]);
+    setSwipePreview(null);
 
-    if (visited.length >= 3) {
-      const decoded = decodeSwipePath(visited, personalDictionary, secondaryLang);
+    if (visited.length >= 2) {
+      const decoded = decodeSwipePath(visited, personalDictionary, secondaryLang, wordFrequencies);
       if (decoded) {
         const needsLeadingSpace = cursorPos > 0 && !/[\s\n]/.test(currentText[cursorPos - 1]);
         const cased =
           shiftMode !== 'normal' ? decoded[0].toUpperCase() + decoded.slice(1) : decoded;
         onCommitText(`${needsLeadingSpace ? ' ' : ''}${cased} `);
+        onLearnWord?.(decoded);
         if (shiftMode === 'single') setShiftMode('normal');
         playFeedback('space');
         onNotify(`Glide typed: "${cased}"`);
@@ -1270,8 +1279,21 @@ export function TypeCraftKeyboard({
               )}
             </div>
 
-            {/* Far Right: Always-accessible Speak-to-Type Mic, Undo/Redo, & Instant Auto-Prediction Toggle */}
+            {/* Far Right: Always-accessible Writing Assist, Speak-to-Type Mic, Undo/Redo, & Instant Auto-Prediction Toggle */}
             <div className="flex shrink-0 items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => toggleDrawer('assist')}
+                aria-label="Writing Assist & tone reframer"
+                title="Writing Assist (reframe tones)"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: drawerOpen === 'assist' ? `${theme.accentFace}22` : 'transparent',
+                  color: drawerOpen === 'assist' ? theme.accentFace : theme.toolbarText,
+                }}
+              >
+                <Wand2 className="h-4 w-4" strokeWidth={2.1} />
+              </button>
               {voiceButtonEnabled && (
                 <button
                   type="button"
@@ -1453,6 +1475,12 @@ export function TypeCraftKeyboard({
           aiEnabled={aiWritingAssistEnabled}
           aiLoading={aiLoading}
           aiError={aiError}
+          sourcePreview={currentText.trim().slice(-160)}
+          canUndo={canUndo}
+          onUndo={() => {
+            playFeedback('letter');
+            onUndo();
+          }}
           smartReplies={smartWritingEnabled ? smartReplies : []}
           onApply={(action) => {
             playFeedback('space');
@@ -1493,19 +1521,6 @@ export function TypeCraftKeyboard({
           onPaste={onPasteClipboard}
           onUndo={onUndo}
           onRedo={onRedo}
-          onClose={() => setDrawerOpen('none')}
-        />
-      )}
-
-      {drawerOpen === 'emoji' && (
-        <EmojiKaomojiPanel
-          theme={theme}
-          recentEmojis={recentEmojis}
-          onPick={(text, isEmoji) => {
-            playFeedback('letter');
-            if (isEmoji) onRecordRecentEmoji(text);
-            onCommitText(text);
-          }}
           onClose={() => setDrawerOpen('none')}
         />
       )}
@@ -1652,8 +1667,26 @@ export function TypeCraftKeyboard({
           />
 
           <div className="studio-scroll mt-2.5 grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => {
+                onUpdateSetting('dynamicThemeEnabled', !settings.dynamicThemeEnabled);
+                playFeedback('letter');
+              }}
+              className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold transition-transform active:scale-[0.98] cursor-pointer"
+              style={{
+                backgroundColor: settings.dynamicThemeEnabled ? theme.accentFace : theme.keyFace,
+                color: settings.dynamicThemeEnabled ? theme.accentText : theme.keyText,
+                border: settings.dynamicThemeEnabled
+                  ? `2px solid ${theme.accentFace}`
+                  : `1px solid ${theme.keyBorder}`,
+              }}
+            >
+              <span className="truncate">Auto: {dynamicAppLabel || 'Screen'}</span>
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            </button>
             {filteredSkins.map((spec) => {
-              const active = spec.id === theme.id;
+              const active = !settings.dynamicThemeEnabled && spec.id === theme.id;
               return (
                 <button
                   key={spec.id}
@@ -1693,23 +1726,67 @@ export function TypeCraftKeyboard({
         onPointerLeave={handleMatrixPointerEnd}
       >
         {swipePathD && (
-          <svg
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-30 h-full w-full"
-          >
-            <path
-              d={swipePathD}
-              fill="none"
-              stroke={swipeTrailColor || theme.trailColor || theme.accentFace}
-              strokeWidth={swipeTrailWidth}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              opacity={0.78}
-            />
-          </svg>
+          <>
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-30 h-full w-full"
+            >
+              <path
+                d={swipePathD}
+                fill="none"
+                stroke={swipeTrailColor || theme.trailColor || theme.accentFace}
+                strokeWidth={swipeTrailWidth * 2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={0.22}
+              />
+              <path
+                d={swipePathD}
+                fill="none"
+                stroke={swipeTrailColor || theme.trailColor || theme.accentFace}
+                strokeWidth={swipeTrailWidth}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={0.86}
+              />
+            </svg>
+            {swipePreview && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-1/2 top-0 z-40 -translate-x-1/2 -translate-y-full rounded-lg px-3 py-1 text-xs font-semibold shadow-lg"
+                style={{
+                  backgroundColor: theme.accentFace,
+                  color: theme.accentText,
+                }}
+              >
+                {shiftMode !== 'normal' ? swipePreview[0].toUpperCase() + swipePreview.slice(1) : swipePreview}
+              </div>
+            )}
+          </>
         )}
 
-        {mode === 'numpad' ? (
+        {drawerOpen === 'emoji' ? (
+          <EmojiKaomojiPanel
+            theme={theme}
+            variant="inPlace"
+            minHeightPx={
+              effectiveKeyHeight * 4 +
+              (showNumberRow ? Math.max(36, Math.round(effectiveKeyHeight * 0.78)) + 10 : 0) +
+              30
+            }
+            recentEmojis={recentEmojis}
+            onPick={(text, isEmoji) => {
+              playFeedback('letter');
+              if (isEmoji) onRecordRecentEmoji(text);
+              onCommitText(text);
+            }}
+            onBackspace={() => {
+              playFeedback('backspace');
+              handleBackspaceTap();
+            }}
+            onClose={() => setDrawerOpen('none')}
+          />
+        ) : mode === 'numpad' ? (
           <>
             {NUMPAD_ROWS.map((row, rIdx) => (
               <div key={`numpad-r${rIdx}`} className="flex items-center gap-1.5 sm:gap-2">
@@ -1959,9 +2036,9 @@ export function TypeCraftKeyboard({
                   label={<Smile className="h-5 w-5" strokeWidth={1.9} />}
                   theme={theme}
                   heightPx={effectiveKeyHeight}
-                  variant={drawerOpen === 'emoji' ? 'accent' : 'modifier'}
+                  variant="modifier"
                   flexGrow={0.95}
-                  activeState={drawerOpen === 'emoji'}
+                  activeState={false}
                   showPopup={false}
                   highContrast={highContrast}
                   reduceMotion={reduceMotionEnabled}

@@ -54,8 +54,17 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
         _imeStatus.value = ImeSetupStatus(isEnabled = enabled, isSelected = selected)
     }
 
-    fun setTheme(themeId: ThemeId) = viewModelScope.launch { prefsRepo.setTheme(themeId) }
-    fun setSkinId(skinId: String) = viewModelScope.launch { prefsRepo.setSkinId(skinId) }
+    fun setTheme(themeId: ThemeId) = viewModelScope.launch {
+        prefsRepo.setDynamicThemeEnabled(false)
+        prefsRepo.setTheme(themeId)
+    }
+    fun setSkinId(skinId: String) = viewModelScope.launch {
+        prefsRepo.setDynamicThemeEnabled(false)
+        prefsRepo.setSkinId(skinId)
+    }
+    fun setDynamicThemeEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefsRepo.setDynamicThemeEnabled(enabled)
+    }
     fun setSoundProfile(profile: SoundProfile) = viewModelScope.launch { prefsRepo.setSoundProfile(profile) }
     fun setSoundEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setSoundEnabled(enabled) }
     fun setVolume(volume: Float) = viewModelScope.launch { prefsRepo.setVolume(volume) }
@@ -73,6 +82,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     fun setAutoSpaceAfterPunctuation(enabled: Boolean) = viewModelScope.launch { prefsRepo.setAutoSpaceAfterPunctuation(enabled) }
     fun setEmojiButtonEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setEmojiButtonEnabled(enabled) }
     fun setCursorScrubEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setCursorScrubEnabled(enabled) }
+    fun setSwipeTypingEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setSwipeTypingEnabled(enabled) }
     fun setIncognitoMode(enabled: Boolean) = viewModelScope.launch { prefsRepo.setIncognitoMode(enabled) }
     fun setToolbarCollapsed(collapsed: Boolean) = viewModelScope.launch { prefsRepo.setToolbarCollapsed(collapsed) }
     fun setVoiceButtonEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setVoiceButtonEnabled(enabled) }

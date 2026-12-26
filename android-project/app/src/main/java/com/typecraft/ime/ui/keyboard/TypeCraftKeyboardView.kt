@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.KeyboardCapslock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -62,6 +64,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -69,8 +74,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -90,6 +107,7 @@ import com.typecraft.ime.model.ShiftMode
 import com.typecraft.ime.model.SpaceLongPressAction
 import com.typecraft.ime.model.ToolbarDrawer
 import com.typecraft.ime.nlp.WritingAssistEngine
+import com.typecraft.ime.theme.DynamicThemeResolver
 import com.typecraft.ime.theme.KeyboardThemes
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -107,6 +125,9 @@ fun TypeCraftKeyboardView(
     predictions: List<String> = emptyList(),
     isVoiceListening: Boolean = false,
     voicePartialText: String = "",
+    writingAssistPreview: String = "",
+    activeAppPackage: String? = null,
+    isDarkScreen: Boolean = false,
     clipboardItems: List<ClipboardEntry>,
     onKeyFeedback: (KeyAudioKind) -> Unit,
     onCommitText: (String) -> Unit,
@@ -134,6 +155,7 @@ fun TypeCraftKeyboardView(
     onTogglePinClipboard: (Long) -> Unit = {},
     onDeleteClipboard: (Long) -> Unit = {},
     onUpdateSetting: (String, Any) -> Unit = { _, _ -> },
+    onSwipeWord: (List<String>) -> Unit = {},
     onApplyWritingAssist: (String) -> Unit = {},
     onSelectAll: () -> Unit = {},
     onCopy: () -> Unit = {},
@@ -142,11 +164,19 @@ fun TypeCraftKeyboardView(
     onUndo: () -> Unit = {},
     onRedo: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val allThemes = remember(settings.customThemesSerialized) {
         KeyboardThemes.allWithCustom(settings.customThemesSerialized)
     }
-    val theme = remember(settings.skinId, settings.customThemesSerialized) {
+    val baseTheme = remember(settings.skinId, settings.customThemesSerialized) {
         KeyboardThemes.forSkinId(settings.skinId, settings.customThemesSerialized)
+    }
+    val theme = remember(baseTheme, settings.dynamicThemeEnabled, activeAppPackage, isDarkScreen) {
+        if (settings.dynamicThemeEnabled) {
+            DynamicThemeResolver.resolve(baseTheme, activeAppPackage, isDarkScreen, context)
+        } else {
+            baseTheme
+        }
     }
     val keyHeight = if (settings.displayMode == "floating") {
         (settings.keyHeightDp * 0.88f).toInt().coerceAtLeast(40).dp
@@ -156,6 +186,16 @@ fun TypeCraftKeyboardView(
     var isScrubbing by remember { mutableStateOf(false) }
     var emojiSearch by remember { mutableStateOf("") }
     var emojiSearchActive by remember { mutableStateOf(false) }
+    var selectedEmojiCat by remember { mutableStateOf("Smileys") }
+    var swipeResetCounter by remember { mutableIntStateOf(0) }
+    var matrixRootOrigin by remember { mutableStateOf(Offset.Zero) }
+    val keyBoundsInRoot = remember { mutableStateMapOf<String, Rect>() }
+    val swipeTrailPoints = remember { mutableStateListOf<Offset>() }
+
+    LaunchedEffect(activeLayer, settings.layoutVariant, settings.displayMode) {
+        keyBoundsInRoot.clear()
+        swipeTrailPoints.clear()
+    }
 
     LaunchedEffect(activeDrawer) {
         if (activeDrawer != ToolbarDrawer.EMOJI) {
@@ -419,7 +459,26 @@ fun TypeCraftKeyboardView(
                         }
                     }
 
-                    // Right: Speak-to-Type Mic Button (when enabled) + Auto-Prediction Toggle
+                    // Right: Writing Assist + Speak-to-Type Mic + Auto-Prediction Toggle
+                    IconButton(
+                        onClick = {
+                            onDrawerChange(
+                                if (activeDrawer == ToolbarDrawer.ASSIST) ToolbarDrawer.NONE else ToolbarDrawer.ASSIST,
+                            )
+                        },
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (activeDrawer == ToolbarDrawer.ASSIST) theme.accentFace.copy(alpha = 0.2f) else Color.Transparent),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoFixHigh,
+                            contentDescription = "Writing Assist & tone reframer",
+                            tint = if (activeDrawer == ToolbarDrawer.ASSIST) theme.accentFace else theme.toolbarText,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+
                     if (settings.voiceButtonEnabled) {
                         IconButton(
                             onClick = {
@@ -515,7 +574,7 @@ fun TypeCraftKeyboardView(
 
             HorizontalDivider(color = theme.deckBorder, thickness = 1.dp)
 
-            // Expandable 54-Skin Horizontal Switcher
+            // Expandable 54-Skin Horizontal Switcher (with 1-tap Dynamic Auto toggle)
             if (activeDrawer == ToolbarDrawer.THEMES) {
                 LazyRow(
                     modifier = Modifier
@@ -524,8 +583,36 @@ fun TypeCraftKeyboardView(
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    item(key = "dynamic_auto_chip") {
+                        val active = settings.dynamicThemeEnabled
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) theme.accentFace else theme.keyFace)
+                                .border(
+                                    width = if (active) 2.dp else 1.dp,
+                                    color = if (active) theme.accentFace else theme.keyBorder,
+                                    shape = RoundedCornerShape(8.dp),
+                                )
+                                .clickable {
+                                    onUpdateSetting("dynamicThemeEnabled", !active)
+                                    onKeyFeedback(KeyAudioKind.SPACE)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "Auto: ${DynamicThemeResolver.appLabelForPackage(activeAppPackage)}",
+                                color = if (active) theme.accentText else theme.keyText,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                     items(allThemes, key = { it.id }) { option ->
-                        val selected = option.id == settings.skinId
+                        val selected = !settings.dynamicThemeEnabled && option.id == settings.skinId
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
@@ -641,6 +728,8 @@ fun TypeCraftKeyboardView(
                             Triple("autoSpaceAfterPunctuation", "Auto-Space Punct.", settings.autoSpaceAfterPunctuation),
                             Triple("showKeyPopup", "Key Popup", settings.showKeyPopup),
                             Triple("showAltHints", "Alt Hints", settings.showAltHints),
+                            Triple("swipeTypingEnabled", "Swipe / Glide", settings.swipeTypingEnabled),
+                            Triple("dynamicThemeEnabled", "Dynamic Theme", settings.dynamicThemeEnabled),
                             Triple("cursorScrubEnabled", "Space Scrubbing", settings.cursorScrubEnabled),
                             Triple("reduceMotionEnabled", "Fast Mode", settings.reduceMotionEnabled),
                             Triple("incognitoMode", "Incognito Mode", settings.incognitoMode),
@@ -738,40 +827,95 @@ fun TypeCraftKeyboardView(
                 HorizontalDivider(color = theme.deckBorder, thickness = 1.dp)
             }
 
-            // Writing Assist Drawer
+            // Writing Assist Drawer (Reframe selected text or current sentence into any tone)
             if (activeDrawer == ToolbarDrawer.ASSIST) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(theme.toolbarBg)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = "Writing Assist · Select text then tap",
-                        color = theme.toolbarMuted,
-                        fontSize = 11.sp,
-                    )
-                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Writing Assist · Tone Reframer",
+                            color = theme.toolbarText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(theme.keyFace)
+                                    .border(1.dp, theme.keyBorder, RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        onKeyFeedback(KeyAudioKind.LETTER)
+                                        onUndo()
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text("Undo", color = theme.keyText, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(theme.accentFace)
+                                    .clickable { onDrawerChange(ToolbarDrawer.NONE) }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Close writing assist",
+                                    tint = theme.accentText,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text("Close", color = theme.accentText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(theme.keyFace.copy(alpha = 0.72f))
+                            .border(1.dp, theme.keyBorder, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = if (writingAssistPreview.isNotBlank()) {
+                                writingAssistPreview
+                            } else {
+                                "Type or select text to reframe in different tones"
+                            },
+                            color = if (writingAssistPreview.isNotBlank()) theme.keyText else theme.toolbarMuted,
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        listOf(
-                            "proofread" to "Proofread",
-                            "formal" to "Formal",
-                            "casual" to "Casual",
-                            "concise" to "Concise",
-                            "expand" to "Expand",
-                            "bullet" to "Bullets",
-                            "title_case" to "Title Case",
-                            "upper" to "UPPER",
-                            "lower" to "lower",
-                        ).forEach { (id, label) ->
+                        WritingAssistEngine.toneOptions.forEach { (id, label) ->
+                            val isPrimary = id == "proofread"
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(7.dp))
-                                    .background(if (id == "proofread") theme.accentFace else theme.keyFace)
-                                    .border(1.dp, theme.keyBorder, RoundedCornerShape(7.dp))
+                                    .background(if (isPrimary) theme.accentFace else theme.keyFace)
+                                    .border(1.dp, if (isPrimary) theme.accentFace else theme.keyBorder, RoundedCornerShape(7.dp))
                                     .clickable {
                                         onKeyFeedback(KeyAudioKind.SPACE)
                                         onApplyWritingAssist(id)
@@ -780,7 +924,7 @@ fun TypeCraftKeyboardView(
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (id == "proofread") theme.accentText else theme.keyText,
+                                    color = if (isPrimary) theme.accentText else theme.keyText,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
                                 )
@@ -836,37 +980,25 @@ fun TypeCraftKeyboardView(
                 HorizontalDivider(color = theme.deckBorder, thickness = 1.dp)
             }
 
-            // Gboard-style Categorized & In-Keyboard Searchable Emoji / Kaomoji Drawer
-            if (activeDrawer == ToolbarDrawer.EMOJI) {
-                var selectedEmojiCat by remember { mutableStateOf("Smileys") }
+            // Compact Emoji Search Bar + Instant Match Strip (ONLY shown while typing a search term on the alphabet keys)
+            if (activeDrawer == ToolbarDrawer.EMOJI && emojiSearchActive) {
                 val recentList = remember(settings.recentEmojis) {
                     settings.recentEmojis.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 }
                 val emojiCatalog = EmojiCatalog.all
-                val emojiTabs = EmojiCatalog.tabs
-                val quickSearchTags = remember {
-                    listOf("love", "laugh", "india", "fire", "party", "sad", "food", "ok")
-                }
-                val visibleItems = remember(selectedEmojiCat, emojiSearch, recentList) {
+                val searchMatches = remember(emojiSearch, recentList) {
                     val q = emojiSearch.trim().lowercase()
-                    when {
-                        q.isNotEmpty() -> emojiCatalog
-                            .filter {
-                                it.glyph.contains(q) ||
-                                    it.keywords.contains(q) ||
-                                    it.category.lowercase().contains(q)
-                            }
-                            .map { it.glyph }
-                        selectedEmojiCat == "Recent" -> recentList
-                        selectedEmojiCat == "Kaomoji" -> WritingAssistEngine.kaomojiList
-                        else -> emojiCatalog.filter { it.category == selectedEmojiCat }.map { it.glyph }
-                    }
+                    if (q.isEmpty()) recentList
+                    else emojiCatalog.filter {
+                        it.glyph.contains(q) ||
+                            it.keywords.contains(q) ||
+                            it.category.lowercase().contains(q)
+                    }.map { it.glyph }
                 }
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 230.dp)
                         .background(theme.toolbarBg)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -881,32 +1013,20 @@ fun TypeCraftKeyboardView(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(theme.keyFace)
-                                .border(
-                                    width = if (emojiSearchActive) 1.5.dp else 1.dp,
-                                    color = if (emojiSearchActive) theme.accentFace else theme.keyBorder,
-                                    shape = RoundedCornerShape(8.dp),
-                                )
-                                .clickable {
-                                    emojiSearchActive = true
-                                    onLayerChange(KeyboardLayer.ALPHABET)
-                                }
-                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                                .border(1.5.dp, theme.accentFace, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = "Search emoji",
-                                tint = if (emojiSearchActive) theme.accentFace else theme.toolbarMuted,
+                                tint = theme.accentFace,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = when {
-                                    emojiSearch.isNotEmpty() -> if (emojiSearchActive) "$emojiSearch|" else emojiSearch
-                                    emojiSearchActive -> "Type on keyboard below...|"
-                                    else -> "Tap to search emojis..."
-                                },
-                                color = if (emojiSearch.isNotEmpty() || emojiSearchActive) theme.keyText else theme.toolbarMuted,
+                                text = if (emojiSearch.isNotEmpty()) "$emojiSearch|" else "Type to search emojis...|",
+                                color = theme.keyText,
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -923,106 +1043,42 @@ fun TypeCraftKeyboardView(
                                 )
                             }
                         }
-
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(theme.accentFace)
-                                .clickable {
-                                    emojiSearchActive = false
-                                    emojiSearch = ""
-                                    onDrawerChange(ToolbarDrawer.NONE)
-                                }
-                                .padding(horizontal = 9.dp, vertical = 7.dp),
+                                .clickable { emojiSearchActive = false }
+                                .padding(horizontal = 9.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("Done", color = theme.accentText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Grid", color = theme.accentText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
-                    // One-tap quick search tags
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(quickSearchTags) { tag ->
-                            val active = emojiSearch.trim().lowercase() == tag
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if (active) theme.accentFace else theme.keyFace)
-                                    .border(1.dp, if (active) theme.accentFace else theme.keyBorder, RoundedCornerShape(6.dp))
-                                    .clickable {
-                                        emojiSearch = if (active) "" else tag
-                                    }
-                                    .padding(horizontal = 7.dp, vertical = 3.dp),
-                            ) {
-                                Text(
-                                    text = tag,
-                                    color = if (active) theme.accentText else theme.toolbarMuted,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                        }
-                    }
-
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(emojiTabs) { tab ->
-                            val active = tab == selectedEmojiCat && emojiSearch.isBlank()
-                            Column(
-                                modifier = Modifier
-                                    .clickable {
-                                        emojiSearch = ""
-                                        selectedEmojiCat = tab
-                                    }
-                                    .padding(vertical = 2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    text = tab,
-                                    color = if (active) theme.accentFace else theme.toolbarMuted,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                                if (active) {
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(top = 2.dp)
-                                            .width(24.dp)
-                                            .height(2.dp)
-                                            .background(theme.accentFace),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 125.dp)) {
-                        item {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                visibleItems.forEach { sym ->
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(theme.keyFace)
-                                            .border(1.dp, theme.keyBorder, RoundedCornerShape(8.dp))
-                                            .clickable {
-                                                onKeyFeedback(KeyAudioKind.LETTER)
-                                                onCommitText(sym)
-                                                if (selectedEmojiCat != "Kaomoji") {
-                                                    onRecordRecentEmoji(sym)
-                                                }
-                                            }
-                                            .padding(horizontal = 9.dp, vertical = 7.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = sym,
-                                            color = theme.keyText,
-                                            fontSize = if (selectedEmojiCat == "Kaomoji") 12.sp else 18.sp,
-                                        )
-                                    }
+                    if (searchMatches.isEmpty()) {
+                        Text(
+                            text = "No matching emojis for \"$emojiSearch\"",
+                            color = theme.toolbarMuted,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    } else {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(searchMatches.take(24)) { sym ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(theme.keyFace)
+                                        .border(1.dp, theme.keyBorder, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            onKeyFeedback(KeyAudioKind.LETTER)
+                                            onCommitText(sym)
+                                            onRecordRecentEmoji(sym)
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(text = sym, fontSize = 20.sp)
                                 }
                             }
                         }
@@ -1112,14 +1168,244 @@ fun TypeCraftKeyboardView(
                 HorizontalDivider(color = theme.deckBorder, thickness = 1.dp)
             }
 
-            // Main Keycap Matrix
+            // Main Keycap Matrix (or Samsung-style In-Place Emoji Palette inside primary keyboard area)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 5.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (activeLayer == KeyboardLayer.NUMPAD) {
+                if (activeDrawer == ToolbarDrawer.EMOJI && !emojiSearchActive) {
+                    val recentList = remember(settings.recentEmojis) {
+                        settings.recentEmojis.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                    }
+                    val emojiCatalog = EmojiCatalog.all
+                    val emojiTabs = EmojiCatalog.tabs
+                    val quickSearchTags = remember {
+                        listOf("love", "laugh", "india", "fire", "party", "sad", "food", "ok")
+                    }
+                    val visibleItems = remember(selectedEmojiCat, emojiSearch, recentList) {
+                        val q = emojiSearch.trim().lowercase()
+                        when {
+                            q.isNotEmpty() -> emojiCatalog
+                                .filter {
+                                    it.glyph.contains(q) ||
+                                        it.keywords.contains(q) ||
+                                        it.category.lowercase().contains(q)
+                                }
+                                .map { it.glyph }
+                            selectedEmojiCat == "Recent" -> recentList
+                            selectedEmojiCat == "Kaomoji" -> WritingAssistEngine.kaomojiList
+                            else -> emojiCatalog.filter { it.category == selectedEmojiCat }.map { it.glyph }
+                        }
+                    }
+                    val emojiDeckHeight = keyHeight * 4 + (if (settings.showNumberRow) 46.dp else 18.dp)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(emojiDeckHeight)
+                            .padding(horizontal = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        // Top search bar + quick tags
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(theme.keyFace)
+                                    .border(1.dp, theme.keyBorder, RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        emojiSearchActive = true
+                                        onLayerChange(KeyboardLayer.ALPHABET)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = "Search emojis",
+                                    tint = theme.toolbarMuted,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = emojiSearch.ifEmpty { "Search emojis..." },
+                                    color = if (emojiSearch.isNotEmpty()) theme.keyText else theme.toolbarMuted,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (emojiSearch.isNotEmpty()) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear search",
+                                        tint = theme.toolbarMuted,
+                                        modifier = Modifier
+                                            .size(15.dp)
+                                            .clickable { emojiSearch = "" },
+                                    )
+                                }
+                            }
+                            LazyRow(
+                                modifier = Modifier.weight(0.9f),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                items(quickSearchTags) { tag ->
+                                    val active = emojiSearch.trim().lowercase() == tag
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (active) theme.accentFace else theme.keyFace)
+                                            .border(1.dp, if (active) theme.accentFace else theme.keyBorder, RoundedCornerShape(6.dp))
+                                            .clickable { emojiSearch = if (active) "" else tag }
+                                            .padding(horizontal = 7.dp, vertical = 5.dp),
+                                    ) {
+                                        Text(
+                                            text = tag,
+                                            color = if (active) theme.accentText else theme.toolbarMuted,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Full scrollable emoji palette filling primary keyboard area
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                        ) {
+                            item {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    visibleItems.forEach { sym ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(theme.keyFace)
+                                                .border(1.dp, theme.keyBorder, RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    onKeyFeedback(KeyAudioKind.LETTER)
+                                                    onCommitText(sym)
+                                                    if (selectedEmojiCat != "Kaomoji") {
+                                                        onRecordRecentEmoji(sym)
+                                                    }
+                                                }
+                                                .padding(
+                                                    horizontal = if (selectedEmojiCat == "Kaomoji") 10.dp else 9.dp,
+                                                    vertical = 8.dp,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = sym,
+                                                color = theme.keyText,
+                                                fontSize = if (selectedEmojiCat == "Kaomoji") 12.sp else 20.sp,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Samsung-style Bottom Bar: ABC | Category Tabs | Backspace
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            MechanicalKeycap(
+                                label = "ABC",
+                                popupText = null,
+                                theme = theme,
+                                keyHeight = keyHeight * 0.82f,
+                                variant = KeyVariant.MODIFIER,
+                                showPopup = false,
+                                resetToken = uiResetToken,
+                                modifier = Modifier.width(56.dp),
+                                onPressStart = { onKeyFeedback(KeyAudioKind.SPACE) },
+                                onTrigger = {
+                                    emojiSearchActive = false
+                                    emojiSearch = ""
+                                    onDrawerChange(ToolbarDrawer.NONE)
+                                },
+                            )
+
+                            LazyRow(
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                items(emojiTabs) { tab ->
+                                    val active = tab == selectedEmojiCat && emojiSearch.isBlank()
+                                    Column(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (active) theme.accentFace.copy(alpha = 0.16f) else Color.Transparent)
+                                            .clickable {
+                                                emojiSearch = ""
+                                                selectedEmojiCat = tab
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            text = tab,
+                                            color = if (active) theme.accentFace else theme.toolbarMuted,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1,
+                                        )
+                                        if (active) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .padding(top = 2.dp)
+                                                    .width(20.dp)
+                                                    .height(2.dp)
+                                                    .background(theme.accentFace),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            MechanicalKeycap(
+                                label = "",
+                                popupText = null,
+                                theme = theme,
+                                keyHeight = keyHeight * 0.82f,
+                                variant = KeyVariant.MODIFIER,
+                                showPopup = false,
+                                resetToken = uiResetToken,
+                                modifier = Modifier.width(56.dp),
+                                onPressStart = { onKeyFeedback(KeyAudioKind.BACKSPACE) },
+                                onTrigger = { onBackspacePress() },
+                                onSwipeLeft = onBackspaceSwipeLeft,
+                                onLongPressRepeatStart = onStartContinuousBackspace,
+                                onLongPressRepeatEnd = onStopContinuousBackspace,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Backspace,
+                                    contentDescription = "Backspace",
+                                    tint = theme.modifierText,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                        }
+                    }
+                } else if (activeLayer == KeyboardLayer.NUMPAD) {
                     rows.forEachIndexed { rIdx, rowKeys ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1245,173 +1531,328 @@ fun TypeCraftKeyboardView(
                         }
                     }
 
-                    // Row 1 (with subtle 1-0 long-press digit hints on Q-P)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        val mid = (rows[0].size + 1) / 2
-                        val showTopRowDigits = activeLayer == KeyboardLayer.ALPHABET &&
-                            settings.layoutVariant == "qwerty" &&
-                            !settings.showNumberRow
-                        rows[0].forEachIndexed { idx, raw ->
-                            if (settings.displayMode == "split" && idx == mid) {
-                                Spacer(Modifier.width(22.dp))
-                            }
-                            val display = if (activeLayer == KeyboardLayer.ALPHABET && shiftMode != ShiftMode.NORMAL) raw.uppercase() else raw
-                            val alts = KeyboardLayouts.accentAlternates[raw].orEmpty().map {
-                                if (shiftMode != ShiftMode.NORMAL) it.uppercase() else it
-                            }
-                            val digitHint = if (showTopRowDigits) KeyboardLayouts.topRowDigits.getOrNull(idx) else null
-                            key("$activeLayer-${settings.layoutVariant}-r1-$raw") {
-                                MechanicalKeycap(
-                                    label = display,
-                                    theme = theme,
-                                    keyHeight = keyHeight,
-                                    alternates = alts,
-                                    longPressDigit = digitHint,
-                                    showPopup = settings.showKeyPopup,
-                                    showAltHints = settings.showAltHints || digitHint != null,
-                                    resetToken = uiResetToken,
-                                    longPressDelayMs = settings.longPressDelayMs.toLong(),
-                                    reduceMotion = settings.reduceMotionEnabled,
-                                    modifier = Modifier.weight(1f),
-                                    onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
-                                    onTrigger = { override -> routeKeyOutput(override ?: display) },
-                                )
-                            }
-                        }
-                    }
+                    // Swipe-to-Type Container wrapping Letter Rows 1–3 with real-time glowing trail
+                    val swipeTouchSlopPx = with(LocalDensity.current) { 24.dp.toPx() }
+                    val latestOnSwipeWord by rememberUpdatedState(onSwipeWord)
+                    val latestSwipeEnabled by rememberUpdatedState(settings.swipeTypingEnabled && activeLayer == KeyboardLayer.ALPHABET)
+                    val latestRootOrigin by rememberUpdatedState(matrixRootOrigin)
 
-                    // Row 2
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = if (activeLayer == KeyboardLayer.ALPHABET && settings.displayMode != "split") 14.dp else 0.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        val mid = (rows[1].size + 1) / 2
-                        rows[1].forEachIndexed { idx, raw ->
-                            if (settings.displayMode == "split" && idx == mid) {
-                                Spacer(Modifier.width(22.dp))
+                            .onGloballyPositioned { coords ->
+                                matrixRootOrigin = coords.positionInRoot()
                             }
-                            val display = if (activeLayer == KeyboardLayer.ALPHABET && shiftMode != ShiftMode.NORMAL) raw.uppercase() else raw
-                            val alts = KeyboardLayouts.accentAlternates[raw].orEmpty().map {
-                                if (shiftMode != ShiftMode.NORMAL) it.uppercase() else it
-                            }
-                            key("$activeLayer-${settings.layoutVariant}-r2-$raw") {
-                                MechanicalKeycap(
-                                    label = display,
-                                    theme = theme,
-                                    keyHeight = keyHeight,
-                                    alternates = alts,
-                                    showPopup = settings.showKeyPopup,
-                                    showAltHints = settings.showAltHints,
-                                    resetToken = uiResetToken,
-                                    longPressDelayMs = settings.longPressDelayMs.toLong(),
-                                    reduceMotion = settings.reduceMotionEnabled,
-                                    modifier = Modifier.weight(1f),
-                                    onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
-                                    onTrigger = { override -> routeKeyOutput(override ?: display) },
-                                )
-                            }
-                        }
-                    }
+                            .pointerInput(activeLayer, settings.swipeTypingEnabled, settings.layoutVariant) {
+                                awaitPointerEventScope {
+                                    var startPos = Offset.Zero
+                                    var startLetter: String? = null
+                                    var isSwiping = false
+                                    val visitedLetters = ArrayList<String>()
 
-                    // Row 3
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        if (activeLayer == KeyboardLayer.ALPHABET) {
-                            MechanicalKeycap(
-                                label = "",
-                                popupText = null,
-                                theme = theme,
-                                keyHeight = keyHeight,
-                                variant = if (shiftMode != ShiftMode.NORMAL) KeyVariant.ACCENT else KeyVariant.MODIFIER,
-                                activeState = shiftMode != ShiftMode.NORMAL,
-                                showPopup = false,
-                                resetToken = uiResetToken,
-                                modifier = Modifier.weight(1.45f),
-                                onPressStart = { onKeyFeedback(KeyAudioKind.SPACE) },
-                                onTrigger = { onShiftTap() },
-                            ) {
-                                val icon = if (shiftMode == ShiftMode.CAPS_LOCK) {
-                                    Icons.Default.KeyboardCapslock
-                                } else {
-                                    Icons.Outlined.KeyboardArrowUp
+                                    fun findLetterAt(localPos: Offset): String? {
+                                        val rootPos = latestRootOrigin + localPos
+                                        for ((letter, rect) in keyBoundsInRoot) {
+                                            if (rect.contains(rootPos)) return letter
+                                        }
+                                        return null
+                                    }
+
+                                    while (true) {
+                                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                        if (!latestSwipeEnabled) {
+                                            if (isSwiping) {
+                                                isSwiping = false
+                                                swipeTrailPoints.clear()
+                                                visitedLetters.clear()
+                                            }
+                                            continue
+                                        }
+                                        val change = event.changes.firstOrNull() ?: continue
+                                        when (event.type) {
+                                            PointerEventType.Press -> {
+                                                startPos = change.position
+                                                startLetter = findLetterAt(change.position)
+                                                isSwiping = false
+                                                visitedLetters.clear()
+                                                swipeTrailPoints.clear()
+                                            }
+                                            PointerEventType.Move -> {
+                                                val sLetter = startLetter ?: continue
+                                                val pos = change.position
+                                                if (!isSwiping && (pos - startPos).getDistance() >= swipeTouchSlopPx) {
+                                                    isSwiping = true
+                                                    swipeResetCounter += 1
+                                                    visitedLetters.add(sLetter)
+                                                    swipeTrailPoints.add(startPos)
+                                                }
+                                                if (isSwiping) {
+                                                    change.consume()
+                                                    if (swipeTrailPoints.size > 56) {
+                                                        swipeTrailPoints.removeAt(0)
+                                                    }
+                                                    swipeTrailPoints.add(pos)
+                                                    val hit = findLetterAt(pos)
+                                                    if (hit != null && visitedLetters.lastOrNull() != hit) {
+                                                        visitedLetters.add(hit)
+                                                    }
+                                                }
+                                            }
+                                            PointerEventType.Release -> {
+                                                if (isSwiping) {
+                                                    change.consume()
+                                                    val result = visitedLetters.toList()
+                                                    isSwiping = false
+                                                    startLetter = null
+                                                    visitedLetters.clear()
+                                                    swipeTrailPoints.clear()
+                                                    if (result.size >= 2) {
+                                                        latestOnSwipeWord(result)
+                                                    }
+                                                } else {
+                                                    startLetter = null
+                                                }
+                                            }
+                                            else -> {
+                                                if (isSwiping && event.changes.none { it.pressed }) {
+                                                    isSwiping = false
+                                                    startLetter = null
+                                                    visitedLetters.clear()
+                                                    swipeTrailPoints.clear()
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = "Shift",
-                                    tint = if (shiftMode != ShiftMode.NORMAL) theme.accentText else theme.modifierText,
-                                    modifier = Modifier.size(22.dp),
-                                )
+                            },
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            // Row 1 (with subtle 1-0 long-press digit hints on Q-P)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                val mid = (rows[0].size + 1) / 2
+                                val showTopRowDigits = activeLayer == KeyboardLayer.ALPHABET &&
+                                    settings.layoutVariant == "qwerty" &&
+                                    !settings.showNumberRow
+                                rows[0].forEachIndexed { idx, raw ->
+                                    if (settings.displayMode == "split" && idx == mid) {
+                                        Spacer(Modifier.width(22.dp))
+                                    }
+                                    val display = if (activeLayer == KeyboardLayer.ALPHABET && shiftMode != ShiftMode.NORMAL) raw.uppercase() else raw
+                                    val alts = KeyboardLayouts.accentAlternates[raw].orEmpty().map {
+                                        if (shiftMode != ShiftMode.NORMAL) it.uppercase() else it
+                                    }
+                                    val digitHint = if (showTopRowDigits) KeyboardLayouts.topRowDigits.getOrNull(idx) else null
+                                    key("$activeLayer-${settings.layoutVariant}-r1-$raw") {
+                                        MechanicalKeycap(
+                                            label = display,
+                                            theme = theme,
+                                            keyHeight = keyHeight,
+                                            alternates = alts,
+                                            longPressDigit = digitHint,
+                                            showPopup = settings.showKeyPopup,
+                                            showAltHints = settings.showAltHints || digitHint != null,
+                                            resetToken = uiResetToken + swipeResetCounter,
+                                            longPressDelayMs = settings.longPressDelayMs.toLong(),
+                                            reduceMotion = settings.reduceMotionEnabled,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .onGloballyPositioned { coords ->
+                                                    if (activeLayer == KeyboardLayer.ALPHABET) {
+                                                        keyBoundsInRoot[raw.lowercase()] = coords.boundsInRoot()
+                                                    }
+                                                },
+                                            onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
+                                            onTrigger = { override -> routeKeyOutput(override ?: display) },
+                                        )
+                                    }
+                                }
                             }
-                        } else {
-                            MechanicalKeycap(
-                                label = if (activeLayer == KeyboardLayer.SYMBOLS) "=\\<" else "?123",
-                                popupText = null,
-                                theme = theme,
-                                keyHeight = keyHeight,
-                                variant = KeyVariant.MODIFIER,
-                                showPopup = false,
-                                resetToken = uiResetToken,
-                                modifier = Modifier.weight(1.45f),
-                                onPressStart = { onKeyFeedback(KeyAudioKind.SPACE) },
-                                onTrigger = {
-                                    onLayerChange(
-                                        if (activeLayer == KeyboardLayer.SYMBOLS) KeyboardLayer.EXTENDED else KeyboardLayer.SYMBOLS,
-                                    )
-                                },
-                            )
-                        }
 
-                        rows[2].forEach { raw ->
-                            val display = if (activeLayer == KeyboardLayer.ALPHABET && shiftMode != ShiftMode.NORMAL) raw.uppercase() else raw
-                            val alts = KeyboardLayouts.accentAlternates[raw].orEmpty().map {
-                                if (shiftMode != ShiftMode.NORMAL) it.uppercase() else it
+                            // Row 2
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = if (activeLayer == KeyboardLayer.ALPHABET && settings.displayMode != "split") 14.dp else 0.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                val mid = (rows[1].size + 1) / 2
+                                rows[1].forEachIndexed { idx, raw ->
+                                    if (settings.displayMode == "split" && idx == mid) {
+                                        Spacer(Modifier.width(22.dp))
+                                    }
+                                    val display = if (activeLayer == KeyboardLayer.ALPHABET && shiftMode != ShiftMode.NORMAL) raw.uppercase() else raw
+                                    val alts = KeyboardLayouts.accentAlternates[raw].orEmpty().map {
+                                        if (shiftMode != ShiftMode.NORMAL) it.uppercase() else it
+                                    }
+                                    key("$activeLayer-${settings.layoutVariant}-r2-$raw") {
+                                        MechanicalKeycap(
+                                            label = display,
+                                            theme = theme,
+                                            keyHeight = keyHeight,
+                                            alternates = alts,
+                                            showPopup = settings.showKeyPopup,
+                                            showAltHints = settings.showAltHints,
+                                            resetToken = uiResetToken + swipeResetCounter,
+                                            longPressDelayMs = settings.longPressDelayMs.toLong(),
+                                            reduceMotion = settings.reduceMotionEnabled,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .onGloballyPositioned { coords ->
+                                                    if (activeLayer == KeyboardLayer.ALPHABET) {
+                                                        keyBoundsInRoot[raw.lowercase()] = coords.boundsInRoot()
+                                                    }
+                                                },
+                                            onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
+                                            onTrigger = { override -> routeKeyOutput(override ?: display) },
+                                        )
+                                    }
+                                }
                             }
-                            key("$activeLayer-${settings.layoutVariant}-r3-$raw") {
+
+                            // Row 3
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                if (activeLayer == KeyboardLayer.ALPHABET) {
+                                    MechanicalKeycap(
+                                        label = "",
+                                        popupText = null,
+                                        theme = theme,
+                                        keyHeight = keyHeight,
+                                        variant = if (shiftMode != ShiftMode.NORMAL) KeyVariant.ACCENT else KeyVariant.MODIFIER,
+                                        activeState = shiftMode != ShiftMode.NORMAL,
+                                        showPopup = false,
+                                        resetToken = uiResetToken,
+                                        modifier = Modifier.weight(1.45f),
+                                        onPressStart = { onKeyFeedback(KeyAudioKind.SPACE) },
+                                        onTrigger = { onShiftTap() },
+                                    ) {
+                                        val icon = if (shiftMode == ShiftMode.CAPS_LOCK) {
+                                            Icons.Default.KeyboardCapslock
+                                        } else {
+                                            Icons.Outlined.KeyboardArrowUp
+                                        }
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = "Shift",
+                                            tint = if (shiftMode != ShiftMode.NORMAL) theme.accentText else theme.modifierText,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                } else {
+                                    MechanicalKeycap(
+                                        label = if (activeLayer == KeyboardLayer.SYMBOLS) "=\\<" else "?123",
+                                        popupText = null,
+                                        theme = theme,
+                                        keyHeight = keyHeight,
+                                        variant = KeyVariant.MODIFIER,
+                                        showPopup = false,
+                                        resetToken = uiResetToken,
+                                        modifier = Modifier.weight(1.45f),
+                                        onPressStart = { onKeyFeedback(KeyAudioKind.SPACE) },
+                                        onTrigger = {
+                                            onLayerChange(
+                                                if (activeLayer == KeyboardLayer.SYMBOLS) KeyboardLayer.EXTENDED else KeyboardLayer.SYMBOLS,
+                                            )
+                                        },
+                                    )
+                                }
+
+                                rows[2].forEach { raw ->
+                                    val display = if (activeLayer == KeyboardLayer.ALPHABET && shiftMode != ShiftMode.NORMAL) raw.uppercase() else raw
+                                    val alts = KeyboardLayouts.accentAlternates[raw].orEmpty().map {
+                                        if (shiftMode != ShiftMode.NORMAL) it.uppercase() else it
+                                    }
+                                    key("$activeLayer-${settings.layoutVariant}-r3-$raw") {
+                                        MechanicalKeycap(
+                                            label = display,
+                                            theme = theme,
+                                            keyHeight = keyHeight,
+                                            alternates = alts,
+                                            showPopup = settings.showKeyPopup,
+                                            showAltHints = settings.showAltHints,
+                                            resetToken = uiResetToken + swipeResetCounter,
+                                            longPressDelayMs = settings.longPressDelayMs.toLong(),
+                                            reduceMotion = settings.reduceMotionEnabled,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .onGloballyPositioned { coords ->
+                                                    if (activeLayer == KeyboardLayer.ALPHABET) {
+                                                        keyBoundsInRoot[raw.lowercase()] = coords.boundsInRoot()
+                                                    }
+                                                },
+                                            onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
+                                            onTrigger = { override -> routeKeyOutput(override ?: display) },
+                                        )
+                                    }
+                                }
+
                                 MechanicalKeycap(
-                                    label = display,
+                                    label = "",
+                                    popupText = null,
                                     theme = theme,
                                     keyHeight = keyHeight,
-                                    alternates = alts,
-                                    showPopup = settings.showKeyPopup,
-                                    showAltHints = settings.showAltHints,
+                                    variant = KeyVariant.MODIFIER,
+                                    showPopup = false,
                                     resetToken = uiResetToken,
-                                    longPressDelayMs = settings.longPressDelayMs.toLong(),
-                                    reduceMotion = settings.reduceMotionEnabled,
-                                    modifier = Modifier.weight(1f),
-                                    onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
-                                    onTrigger = { override -> routeKeyOutput(override ?: display) },
-                                )
+                                    modifier = Modifier.weight(1.45f),
+                                    onPressStart = { onKeyFeedback(KeyAudioKind.BACKSPACE) },
+                                    onTrigger = { routeBackspace() },
+                                    onSwipeLeft = onBackspaceSwipeLeft,
+                                    onLongPressRepeatStart = onStartContinuousBackspace,
+                                    onLongPressRepeatEnd = onStopContinuousBackspace,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Backspace,
+                                        contentDescription = "Backspace",
+                                        tint = theme.modifierText,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
                         }
 
-                        MechanicalKeycap(
-                            label = "",
-                            popupText = null,
-                            theme = theme,
-                            keyHeight = keyHeight,
-                            variant = KeyVariant.MODIFIER,
-                            showPopup = false,
-                            resetToken = uiResetToken,
-                            modifier = Modifier.weight(1.45f),
-                            onPressStart = { onKeyFeedback(KeyAudioKind.BACKSPACE) },
-                            onTrigger = { routeBackspace() },
-                            onSwipeLeft = onBackspaceSwipeLeft,
-                            onLongPressRepeatStart = onStartContinuousBackspace,
-                            onLongPressRepeatEnd = onStopContinuousBackspace,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                contentDescription = "Backspace",
-                                tint = theme.modifierText,
-                                modifier = Modifier.size(20.dp),
-                            )
+                        if (swipeTrailPoints.size >= 2) {
+                            val trailColor = theme.accentFace
+                            Canvas(modifier = Modifier.matchParentSize()) {
+                                val path = Path().apply {
+                                    moveTo(swipeTrailPoints[0].x, swipeTrailPoints[0].y)
+                                    for (i in 1 until swipeTrailPoints.size) {
+                                        val prev = swipeTrailPoints[i - 1]
+                                        val curr = swipeTrailPoints[i]
+                                        val midX = (prev.x + curr.x) / 2f
+                                        val midY = (prev.y + curr.y) / 2f
+                                        quadraticTo(prev.x, prev.y, midX, midY)
+                                    }
+                                    val last = swipeTrailPoints.last()
+                                    lineTo(last.x, last.y)
+                                }
+                                drawPath(
+                                    path = path,
+                                    color = trailColor.copy(alpha = 0.28f),
+                                    style = Stroke(
+                                        width = 14.dp.toPx(),
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round,
+                                    ),
+                                )
+                                drawPath(
+                                    path = path,
+                                    color = trailColor.copy(alpha = 0.88f),
+                                    style = Stroke(
+                                        width = 6.dp.toPx(),
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round,
+                                    ),
+                                )
+                            }
                         }
                     }
 

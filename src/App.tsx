@@ -36,6 +36,12 @@ import {
   fetchAiSmartReplies,
   fetchAiTranslation,
 } from './engine/aiClient';
+import {
+  DYNAMIC_APP_PROFILES,
+  DynamicAppId,
+  getDynamicAppProfile,
+  resolveDynamicTheme,
+} from './engine/dynamicTheme';
 import { ClipboardItem, KeyboardSettingsState } from './components/KeyboardPanels';
 import { TypeCraftKeyboard } from './components/TypeCraftKeyboard';
 import { ThemeStudio } from './components/ThemeStudio';
@@ -73,6 +79,7 @@ const TONE_OPTIONS: Array<{ id: DictationTone; label: string }> = [
 ];
 
 const DEFAULT_SETTINGS: KeyboardSettingsState = {
+  dynamicThemeEnabled: true,
   emojiButtonEnabled: true,
   voiceButtonEnabled: true,
   handsFreeVoiceEnabled: true,
@@ -277,9 +284,35 @@ export default function App() {
   const keystrokeTimesRef = useRef<number[]>([]);
   const toastTimerRef = useRef<number | null>(null);
 
-  const activeTheme = useMemo(
+  const [dynamicAppId, setDynamicAppId] = useState<DynamicAppId>('auto_screen');
+  const [screenTone, setScreenTone] = useState<'auto' | 'light' | 'dark'>('auto');
+  const [osPrefersDark, setOsPrefersDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (ev: MediaQueryListEvent) => setOsPrefersDark(ev.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const isDarkScreen = screenTone === 'auto' ? osPrefersDark : screenTone === 'dark';
+  const activeDynamicApp = getDynamicAppProfile(dynamicAppId);
+
+  const baseTheme = useMemo(
     () => allSkins.find((s) => s.id === themeId) ?? BUILTIN_SKINS[0],
     [allSkins, themeId],
+  );
+  const activeTheme = useMemo(
+    () =>
+      settings.dynamicThemeEnabled
+        ? resolveDynamicTheme(baseTheme, dynamicAppId, isDarkScreen)
+        : baseTheme,
+    [baseTheme, settings.dynamicThemeEnabled, dynamicAppId, isDarkScreen],
   );
   const activeSwitch = SWITCH_PROFILES.find((s) => s.id === soundProfile) ?? SWITCH_PROFILES[0];
 
@@ -996,6 +1029,65 @@ export default function App() {
                   </div>
                 </div>
 
+                {/* Live Active App & Screen Mode Preview Strip for Dynamic Theme */}
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[#403A30]/10 pb-2">
+                  <div className="studio-scroll flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0.5">
+                    <span className="mr-1 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[#78716C]">
+                      Active App
+                    </span>
+                    {DYNAMIC_APP_PROFILES.slice(0, 10).map((profile) => {
+                      const active = settings.dynamicThemeEnabled && dynamicAppId === profile.id;
+                      const dotColor = isDarkScreen ? profile.darkAccent : profile.lightAccent;
+                      return (
+                        <button
+                          key={profile.id}
+                          type="button"
+                          onClick={() => {
+                            setDynamicAppId(profile.id);
+                            if (!settings.dynamicThemeEnabled) {
+                              updateSetting('dynamicThemeEnabled', true);
+                            }
+                          }}
+                          className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                            active
+                              ? 'bg-[#171717] text-white'
+                              : 'bg-white/65 text-[#44403C] hover:bg-white'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: dotColor }}
+                          />
+                          <span>{profile.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-[#171717]/10 bg-white/65 p-0.5">
+                    {(['auto', 'light', 'dark'] as const).map((tone) => {
+                      const active = screenTone === tone;
+                      return (
+                        <button
+                          key={tone}
+                          type="button"
+                          onClick={() => {
+                            setScreenTone(tone);
+                            if (!settings.dynamicThemeEnabled) {
+                              updateSetting('dynamicThemeEnabled', true);
+                            }
+                          }}
+                          className={`h-5 rounded px-2 text-[10px] font-semibold capitalize cursor-pointer ${
+                            active ? 'bg-[#171717] text-white' : 'text-[#57534E] hover:text-[#171717]'
+                          }`}
+                        >
+                          {tone}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <textarea
                   ref={textareaRef}
                   value={editor.text}
@@ -1049,8 +1141,10 @@ export default function App() {
                 <TypeCraftKeyboard
                   theme={activeTheme}
                   allSkins={allSkins}
+                  dynamicAppLabel={activeDynamicApp.label}
                   onThemeChange={(id) => {
                     setThemeId(id);
+                    updateSetting('dynamicThemeEnabled', false);
                     const picked = allSkins.find((s) => s.id === id);
                     if (picked?.trailColor) setSwipeTrailColor(picked.trailColor);
                   }}
@@ -1238,6 +1332,7 @@ export default function App() {
                 <h3 className="text-sm font-semibold text-[#171717]">02. Smart Features, AI &amp; Layouts</h3>
 
                 <div className="space-y-2.5">
+                  <ToggleRow label="Dynamic App & Screen Theme" checked={settings.dynamicThemeEnabled} onToggle={() => updateSetting('dynamicThemeEnabled', !settings.dynamicThemeEnabled)} />
                   <ToggleRow label="Gboard Full Emoji Button" checked={settings.emojiButtonEnabled} onToggle={() => updateSetting('emojiButtonEnabled', !settings.emojiButtonEnabled)} />
                   <ToggleRow label="Speak-to-Type Mic Button" checked={settings.voiceButtonEnabled} onToggle={() => updateSetting('voiceButtonEnabled', !settings.voiceButtonEnabled)} />
                   <ToggleRow label="Hands-Free Continuous Voice Typing" checked={settings.handsFreeVoiceEnabled} onToggle={() => updateSetting('handsFreeVoiceEnabled', !settings.handsFreeVoiceEnabled)} />
