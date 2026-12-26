@@ -333,7 +333,7 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
                 }
             }
 
-            else -> {
+            2 -> {
                 // Separate Theme Studio Tab (54 built-in + custom theme creator & auto-generator)
                 Column(
                     modifier = Modifier
@@ -605,7 +605,7 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
                 }
             }
 
-            3 -> {
+            else -> {
                 // About & Support Card
                 Column(
                     modifier = Modifier
