@@ -650,8 +650,8 @@ class PredictionEngine {
             return null
         }
         val value = InlineMathParser(expr).parse() ?: return null
-        return if (kotlin.math.abs(value - kotlin.math.rint(value)) < 1e-9 && kotlin.math.abs(value) < 1e12) {
-            kotlin.math.rint(value).toLong().toString()
+        return if (kotlin.math.abs(value - kotlin.math.round(value)) < 1e-9 && kotlin.math.abs(value) < 1e12) {
+            kotlin.math.round(value).toLong().toString()
         } else {
             String.format(java.util.Locale.US, "%.4f", value).trimEnd('0').trimEnd('.')
         }
