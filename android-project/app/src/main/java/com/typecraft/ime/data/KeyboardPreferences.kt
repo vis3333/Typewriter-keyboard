@@ -58,6 +58,7 @@ data class KeyboardSettings(
     val layoutVariant: String = "qwerty",
     val toolbarCollapsed: Boolean = false,
     val voiceButtonEnabled: Boolean = true,
+    val handsFreeVoiceEnabled: Boolean = true,
     val aiPredictionsEnabled: Boolean = true,
     val aiWritingAssistEnabled: Boolean = true,
     val emojiSuggestionsEnabled: Boolean = true,
@@ -99,6 +100,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
         val LAYOUT_VARIANT = stringPreferencesKey("layout_variant")
         val TOOLBAR_COLLAPSED = booleanPreferencesKey("toolbar_collapsed")
         val VOICE_BUTTON_ENABLED = booleanPreferencesKey("voice_button_enabled")
+        val HANDS_FREE_VOICE_ENABLED = booleanPreferencesKey("hands_free_voice_enabled")
         val AI_PREDICTIONS_ENABLED = booleanPreferencesKey("ai_predictions_enabled")
         val AI_WRITING_ASSIST_ENABLED = booleanPreferencesKey("ai_writing_assist_enabled")
         val EMOJI_SUGGESTIONS_ENABLED = booleanPreferencesKey("emoji_suggestions_enabled")
@@ -145,6 +147,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
             layoutVariant = prefs[Keys.LAYOUT_VARIANT] ?: "qwerty",
             toolbarCollapsed = prefs[Keys.TOOLBAR_COLLAPSED] ?: false,
             voiceButtonEnabled = prefs[Keys.VOICE_BUTTON_ENABLED] ?: true,
+            handsFreeVoiceEnabled = prefs[Keys.HANDS_FREE_VOICE_ENABLED] ?: true,
             aiPredictionsEnabled = prefs[Keys.AI_PREDICTIONS_ENABLED] ?: true,
             aiWritingAssistEnabled = prefs[Keys.AI_WRITING_ASSIST_ENABLED] ?: true,
             emojiSuggestionsEnabled = prefs[Keys.EMOJI_SUGGESTIONS_ENABLED] ?: true,
@@ -266,6 +269,10 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
     suspend fun setVoiceButtonEnabled(enabled: Boolean) {
         context.keyboardDataStore.edit { it[Keys.VOICE_BUTTON_ENABLED] = enabled }
+    }
+
+    suspend fun setHandsFreeVoiceEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.HANDS_FREE_VOICE_ENABLED] = enabled }
     }
 
     suspend fun setAiPredictionsEnabled(enabled: Boolean) {

@@ -32,13 +32,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardCapslock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VolumeOff
@@ -57,19 +58,20 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,6 +105,8 @@ fun TypeCraftKeyboardView(
     enterActionType: EnterActionType,
     wpm: Int,
     predictions: List<String> = emptyList(),
+    isVoiceListening: Boolean = false,
+    voicePartialText: String = "",
     clipboardItems: List<ClipboardEntry>,
     onKeyFeedback: (KeyAudioKind) -> Unit,
     onCommitText: (String) -> Unit,
@@ -112,6 +116,8 @@ fun TypeCraftKeyboardView(
     onCycleSoundProfile: () -> Unit = {},
     onOpenAppSettings: () -> Unit = {},
     onStartVoiceTyping: () -> Unit = {},
+    onStopVoiceTyping: () -> Unit = {},
+    onToggleHandsFreeVoice: () -> Unit = {},
     onRecordRecentEmoji: (String) -> Unit = {},
     onShiftTap: () -> Unit,
     onBackspacePress: () -> Unit,
@@ -148,6 +154,42 @@ fun TypeCraftKeyboardView(
         settings.keyHeightDp.dp
     }
     var isScrubbing by remember { mutableStateOf(false) }
+    var emojiSearch by remember { mutableStateOf("") }
+    var emojiSearchActive by remember { mutableStateOf(false) }
+
+    LaunchedEffect(activeDrawer) {
+        if (activeDrawer != ToolbarDrawer.EMOJI) {
+            emojiSearchActive = false
+            emojiSearch = ""
+        }
+    }
+
+    val routeKeyOutput: (String) -> Unit = { text ->
+        if (activeDrawer == ToolbarDrawer.EMOJI && emojiSearchActive) {
+            emojiSearch += text.lowercase()
+        } else {
+            onCommitText(text)
+        }
+    }
+    val routeBackspace: () -> Unit = {
+        if (activeDrawer == ToolbarDrawer.EMOJI && emojiSearchActive) {
+            if (emojiSearch.isNotEmpty()) emojiSearch = emojiSearch.dropLast(1)
+        } else {
+            onBackspacePress()
+        }
+    }
+    val routeSpace: () -> Unit = {
+        if (activeDrawer == ToolbarDrawer.EMOJI && emojiSearchActive) {
+            emojiSearch += " "
+        } else {
+            onSpaceTap()
+        }
+    }
+    val toggleSettingsDrawer: () -> Unit = {
+        onDrawerChange(
+            if (activeDrawer == ToolbarDrawer.SETTINGS) ToolbarDrawer.NONE else ToolbarDrawer.SETTINGS,
+        )
+    }
 
     val rows = when (activeLayer) {
         KeyboardLayer.ALPHABET -> KeyboardLayouts.letterRowsFor(settings.layoutVariant)
@@ -380,13 +422,18 @@ fun TypeCraftKeyboardView(
                     // Right: Speak-to-Type Mic Button (when enabled) + Auto-Prediction Toggle
                     if (settings.voiceButtonEnabled) {
                         IconButton(
-                            onClick = onStartVoiceTyping,
-                            modifier = Modifier.size(34.dp),
+                            onClick = {
+                                if (isVoiceListening) onStopVoiceTyping() else onStartVoiceTyping()
+                            },
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isVoiceListening) Color(0xFFDC2626) else Color.Transparent),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Mic,
-                                contentDescription = "Speak to type",
-                                tint = theme.toolbarText,
+                                imageVector = if (isVoiceListening) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                                contentDescription = if (isVoiceListening) "Stop voice typing" else "Speak to type",
+                                tint = if (isVoiceListening) Color.White else theme.toolbarText,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -405,6 +452,62 @@ fun TypeCraftKeyboardView(
                             },
                             tint = if (settings.showSuggestions) theme.accentFace else theme.toolbarMuted,
                             modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            // Live Speak-to-Type & Hands-Free Listening Banner
+            if (isVoiceListening) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFDC2626))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (voicePartialText.isNotBlank()) {
+                            voicePartialText
+                        } else if (settings.handsFreeVoiceEnabled) {
+                            "Hands-Free listening... say \"stop listening\" to pause"
+                        } else {
+                            "Listening... speak now"
+                        },
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (settings.handsFreeVoiceEnabled) Color.White else Color(0x33FFFFFF))
+                            .clickable { onToggleHandsFreeVoice() }
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = if (settings.handsFreeVoiceEnabled) "Hands-Free ON" else "Hands-Free",
+                            color = if (settings.handsFreeVoiceEnabled) Color(0xFFB91C1C) else Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0x33FFFFFF))
+                            .clickable { onStopVoiceTyping() }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = "Stop",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
@@ -471,15 +574,57 @@ fun TypeCraftKeyboardView(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     item {
-                        Text(
-                            text = "Settings Mode",
-                            color = theme.toolbarText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "Quick Settings",
+                                color = theme.toolbarText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(theme.keyFace)
+                                        .border(1.dp, theme.keyBorder, RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            onDrawerChange(ToolbarDrawer.NONE)
+                                            onOpenAppSettings()
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    Text("All Settings", color = theme.keyText, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(theme.accentFace)
+                                        .clickable { onDrawerChange(ToolbarDrawer.NONE) }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Close quick settings",
+                                        tint = theme.accentText,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text("Close", color = theme.accentText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
                         val toggleDefs = listOf(
                             Triple("voiceButtonEnabled", "Voice Mic", settings.voiceButtonEnabled),
+                            Triple("handsFreeVoiceEnabled", "Hands-Free", settings.handsFreeVoiceEnabled),
                             Triple("emojiButtonEnabled", "Emoji Button", settings.emojiButtonEnabled),
                             Triple("aiPredictionsEnabled", "AI Predictions", settings.aiPredictionsEnabled),
                             Triple("aiWritingAssistEnabled", "AI Assist", settings.aiWritingAssistEnabled),
@@ -691,20 +836,26 @@ fun TypeCraftKeyboardView(
                 HorizontalDivider(color = theme.deckBorder, thickness = 1.dp)
             }
 
-            // Gboard-style Categorized & Searchable Emoji / Kaomoji Drawer
+            // Gboard-style Categorized & In-Keyboard Searchable Emoji / Kaomoji Drawer
             if (activeDrawer == ToolbarDrawer.EMOJI) {
                 var selectedEmojiCat by remember { mutableStateOf("Smileys") }
-                var emojiSearch by remember { mutableStateOf("") }
                 val recentList = remember(settings.recentEmojis) {
                     settings.recentEmojis.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 }
                 val emojiCatalog = EmojiCatalog.all
                 val emojiTabs = EmojiCatalog.tabs
+                val quickSearchTags = remember {
+                    listOf("love", "laugh", "india", "fire", "party", "sad", "food", "ok")
+                }
                 val visibleItems = remember(selectedEmojiCat, emojiSearch, recentList) {
                     val q = emojiSearch.trim().lowercase()
                     when {
                         q.isNotEmpty() -> emojiCatalog
-                            .filter { it.glyph.contains(q) || it.keywords.contains(q) || it.category.lowercase().contains(q) }
+                            .filter {
+                                it.glyph.contains(q) ||
+                                    it.keywords.contains(q) ||
+                                    it.category.lowercase().contains(q)
+                            }
                             .map { it.glyph }
                         selectedEmojiCat == "Recent" -> recentList
                         selectedEmojiCat == "Kaomoji" -> WritingAssistEngine.kaomojiList
@@ -715,41 +866,102 @@ fun TypeCraftKeyboardView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 210.dp)
+                        .heightIn(max = 230.dp)
                         .background(theme.toolbarBg)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(theme.keyFace)
-                            .border(1.dp, theme.keyBorder, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            tint = theme.toolbarMuted,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        BasicTextField(
-                            value = emojiSearch,
-                            onValueChange = { emojiSearch = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = theme.keyText, fontSize = 12.sp),
-                            cursorBrush = SolidColor(theme.accentFace),
-                            modifier = Modifier.weight(1f),
-                            decorationBox = { inner ->
-                                if (emojiSearch.isEmpty()) {
-                                    Text("Search emoji...", color = theme.toolbarMuted, fontSize = 12.sp)
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(theme.keyFace)
+                                .border(
+                                    width = if (emojiSearchActive) 1.5.dp else 1.dp,
+                                    color = if (emojiSearchActive) theme.accentFace else theme.keyBorder,
+                                    shape = RoundedCornerShape(8.dp),
+                                )
+                                .clickable {
+                                    emojiSearchActive = true
+                                    onLayerChange(KeyboardLayer.ALPHABET)
                                 }
-                                inner()
-                            },
-                        )
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search emoji",
+                                tint = if (emojiSearchActive) theme.accentFace else theme.toolbarMuted,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = when {
+                                    emojiSearch.isNotEmpty() -> if (emojiSearchActive) "$emojiSearch|" else emojiSearch
+                                    emojiSearchActive -> "Type on keyboard below...|"
+                                    else -> "Tap to search emojis..."
+                                },
+                                color = if (emojiSearch.isNotEmpty() || emojiSearchActive) theme.keyText else theme.toolbarMuted,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (emojiSearch.isNotEmpty()) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    tint = theme.toolbarMuted,
+                                    modifier = Modifier
+                                        .size(15.dp)
+                                        .clickable { emojiSearch = "" },
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(theme.accentFace)
+                                .clickable {
+                                    emojiSearchActive = false
+                                    emojiSearch = ""
+                                    onDrawerChange(ToolbarDrawer.NONE)
+                                }
+                                .padding(horizontal = 9.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Done", color = theme.accentText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    // One-tap quick search tags
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(quickSearchTags) { tag ->
+                            val active = emojiSearch.trim().lowercase() == tag
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (active) theme.accentFace else theme.keyFace)
+                                    .border(1.dp, if (active) theme.accentFace else theme.keyBorder, RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        emojiSearch = if (active) "" else tag
+                                    }
+                                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    text = tag,
+                                    color = if (active) theme.accentText else theme.toolbarMuted,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
                     }
 
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1065,7 +1277,7 @@ fun TypeCraftKeyboardView(
                                     reduceMotion = settings.reduceMotionEnabled,
                                     modifier = Modifier.weight(1f),
                                     onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
-                                    onTrigger = { override -> onCommitText(override ?: display) },
+                                    onTrigger = { override -> routeKeyOutput(override ?: display) },
                                 )
                             }
                         }
@@ -1100,7 +1312,7 @@ fun TypeCraftKeyboardView(
                                     reduceMotion = settings.reduceMotionEnabled,
                                     modifier = Modifier.weight(1f),
                                     onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
-                                    onTrigger = { override -> onCommitText(override ?: display) },
+                                    onTrigger = { override -> routeKeyOutput(override ?: display) },
                                 )
                             }
                         }
@@ -1174,7 +1386,7 @@ fun TypeCraftKeyboardView(
                                     reduceMotion = settings.reduceMotionEnabled,
                                     modifier = Modifier.weight(1f),
                                     onPressStart = { onKeyFeedback(KeyAudioKind.LETTER) },
-                                    onTrigger = { override -> onCommitText(override ?: display) },
+                                    onTrigger = { override -> routeKeyOutput(override ?: display) },
                                 )
                             }
                         }
@@ -1189,7 +1401,7 @@ fun TypeCraftKeyboardView(
                             resetToken = uiResetToken,
                             modifier = Modifier.weight(1.45f),
                             onPressStart = { onKeyFeedback(KeyAudioKind.BACKSPACE) },
-                            onTrigger = { onBackspacePress() },
+                            onTrigger = { routeBackspace() },
                             onSwipeLeft = onBackspaceSwipeLeft,
                             onLongPressRepeatStart = onStartContinuousBackspace,
                             onLongPressRepeatEnd = onStopContinuousBackspace,
@@ -1227,7 +1439,7 @@ fun TypeCraftKeyboardView(
                                 )
                             },
                             onCustomLongPress = if (settings.settingsLongPressKey == "symbols") {
-                                { onDrawerChange(ToolbarDrawer.SETTINGS) }
+                                toggleSettingsDrawer
                             } else null,
                         )
 
@@ -1247,7 +1459,7 @@ fun TypeCraftKeyboardView(
                                 onCommitText(if (settings.autoSpaceAfterPunctuation) ", " else ",")
                             },
                             onCustomLongPress = if (settings.settingsLongPressKey == "comma") {
-                                { onDrawerChange(ToolbarDrawer.SETTINGS) }
+                                toggleSettingsDrawer
                             } else null,
                         )
 
@@ -1283,6 +1495,11 @@ fun TypeCraftKeyboardView(
                         // Spacebar Trackpad Cursor Control (18.dp per step) & configurable long-press action
                         val scrubThresholdPx = with(LocalDensity.current) { 18.dp.toPx() }
                         var scrubAccum by remember { mutableFloatStateOf(0f) }
+                        val latestToggleSettings by rememberUpdatedState(toggleSettingsDrawer)
+                        val latestRouteSpace by rememberUpdatedState(routeSpace)
+                        val latestStartVoice by rememberUpdatedState(onStartVoiceTyping)
+                        val latestDrawerChange by rememberUpdatedState(onDrawerChange)
+                        val latestIsScrubbing by rememberUpdatedState(isScrubbing)
 
                         Box(
                             modifier = Modifier
@@ -1325,16 +1542,16 @@ fun TypeCraftKeyboardView(
                                         onLongPress = {
                                             val action = if (settings.settingsLongPressKey == "space") "settings" else settings.spaceLongPressAction
                                             when (action) {
-                                                "voice" -> onStartVoiceTyping()
-                                                "writing_assist" -> onDrawerChange(ToolbarDrawer.ASSIST)
-                                                "cursor" -> onDrawerChange(ToolbarDrawer.EDIT)
-                                                "emoji" -> onDrawerChange(ToolbarDrawer.EMOJI)
-                                                "settings" -> onDrawerChange(ToolbarDrawer.SETTINGS)
-                                                else -> onDrawerChange(ToolbarDrawer.SETTINGS)
+                                                "voice" -> latestStartVoice()
+                                                "writing_assist" -> latestDrawerChange(ToolbarDrawer.ASSIST)
+                                                "cursor" -> latestDrawerChange(ToolbarDrawer.EDIT)
+                                                "emoji" -> latestDrawerChange(ToolbarDrawer.EMOJI)
+                                                "settings" -> latestToggleSettings()
+                                                else -> latestToggleSettings()
                                             }
                                         },
                                         onTap = {
-                                            if (!isScrubbing) onSpaceTap()
+                                            if (!latestIsScrubbing) latestRouteSpace()
                                         },
                                     )
                                 },
@@ -1384,7 +1601,7 @@ fun TypeCraftKeyboardView(
                                 onCommitText(if (settings.autoSpaceAfterPunctuation && out == ".") ". " else out)
                             },
                             onCustomLongPress = if (settings.settingsLongPressKey == "period") {
-                                { onDrawerChange(ToolbarDrawer.SETTINGS) }
+                                toggleSettingsDrawer
                             } else null,
                         )
 

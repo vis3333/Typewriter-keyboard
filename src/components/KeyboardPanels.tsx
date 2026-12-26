@@ -171,8 +171,15 @@ export function KeyboardSettingsPanel({
               All Skins
             </button>
           )}
-          <button type="button" onClick={onClose} aria-label="Close keyboard settings" className="flex h-7 w-7 items-center justify-center rounded hover:opacity-75 cursor-pointer">
-            <X className="h-3.5 w-3.5" />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close keyboard settings"
+            className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold cursor-pointer hover:opacity-90"
+            style={{ backgroundColor: theme.accentFace, color: theme.accentText }}
+          >
+            <X className="h-3 w-3" />
+            <span>Close</span>
           </button>
         </div>
       </div>
@@ -735,8 +742,10 @@ export function EmojiKaomojiPanel({
             <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-55" />
             <input
               type="text"
+              autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.stopPropagation()}
               placeholder="Search all emojis..."
               aria-label="Search emoji"
               className="h-7 w-full rounded-lg border pl-7 pr-6 text-[11px] focus:outline-none"
@@ -759,10 +768,39 @@ export function EmojiKaomojiPanel({
           </div>
         )}
 
-        <button type="button" onClick={onClose} aria-label="Close emoji panel" className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:opacity-75 cursor-pointer" style={{ color: theme.toolbarText }}>
-          <X className="h-3.5 w-3.5" />
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close emoji panel"
+          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold cursor-pointer hover:opacity-90"
+          style={{ backgroundColor: theme.accentFace, color: theme.accentText }}
+        >
+          <span>Done</span>
         </button>
       </div>
+
+      {tab === 'emoji' && (
+        <div className="mb-1.5 flex flex-wrap items-center gap-1">
+          {['love', 'laugh', 'india', 'fire', 'party', 'sad', 'food', 'ok'].map((tag) => {
+            const active = query.trim().toLowerCase() === tag;
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setQuery(active ? '' : tag)}
+                className="rounded-md px-2 py-0.5 text-[10px] font-medium cursor-pointer"
+                style={{
+                  backgroundColor: active ? theme.accentFace : theme.keyFace,
+                  color: active ? theme.accentText : theme.toolbarMuted,
+                  border: `1px solid ${active ? theme.accentFace : theme.keyBorder}`,
+                }}
+              >
+                {tag}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {tab === 'emoji' && (
         <>

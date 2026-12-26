@@ -221,6 +221,7 @@ export function TypeCraftKeyboard({
   const [spacePressed, setSpacePressed] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState('');
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const [aiPredictions, setAiPredictions] = useState<string[]>([]);
   const [trailPoints, setTrailPoints] = useState<TrailPoint[]>([]);
 
@@ -242,6 +243,10 @@ export function TypeCraftKeyboard({
   const swipeRafRef = useRef<number | null>(null);
   const onBackspaceRef = useRef(onBackspace);
   onBackspaceRef.current = onBackspace;
+  const currentTextRef = useRef(currentText);
+  currentTextRef.current = currentText;
+  const cursorPosRef = useRef(cursorPos);
+  cursorPosRef.current = cursorPos;
 
   const handsFreeWantedRef = useRef<boolean>(false);
   const {
@@ -536,9 +541,13 @@ export function TypeCraftKeyboard({
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
 
     if (!SpeechRec) {
-      onNotify('Speak-to-type needs a browser with SpeechRecognition (e.g. Chrome/Edge)');
+      const msg = 'Speak-to-type needs a browser with SpeechRecognition (e.g. Chrome/Edge).';
+      setVoiceError(msg);
+      onNotify(msg);
       return;
     }
+
+    setVoiceError(null);
 
     const startSession = () => {
       try {
@@ -552,7 +561,7 @@ export function TypeCraftKeyboard({
                 ? 'de-DE'
                 : secondaryLang === 'pt'
                   ? 'pt-BR'
-                  : 'en-US';
+                  : 'en-IN';
         rec.interimResults = true;
         rec.continuous = handsFreeWantedRef.current;
 
@@ -585,9 +594,11 @@ export function TypeCraftKeyboard({
               return;
             }
             if (cmd.type === 'delete_last_word') {
-              const before = currentText.slice(0, cursorPos).trimEnd();
+              const liveText = currentTextRef.current;
+              const livePos = cursorPosRef.current;
+              const before = liveText.slice(0, livePos).trimEnd();
               const idx = Math.max(before.lastIndexOf(' '), before.lastIndexOf('\n'));
-              const delCount = before.length - (idx + 1) + (cursorPos - before.length);
+              const delCount = before.length - (idx + 1) + (livePos - before.length);
               for (let k = 0; k < Math.max(1, delCount); k += 1) onBackspaceRef.current();
               onNotify('Deleted last word');
               return;
@@ -604,7 +615,9 @@ export function TypeCraftKeyboard({
             }
 
             const raw = cmd.text;
-            const prefix = cursorPos > 0 && !/[\s\n]/.test(currentText[cursorPos - 1]) ? ' ' : '';
+            const liveText = currentTextRef.current;
+            const livePos = cursorPosRef.current;
+            const prefix = livePos > 0 && !/[\s\n]/.test(liveText[livePos - 1]) ? ' ' : '';
             if (aiWritingAssistEnabled) {
               fetchAiCleanupDictation(raw, dictationTone)
                 .then((cleaned) => {
@@ -630,7 +643,12 @@ export function TypeCraftKeyboard({
             return;
           }
           stopVoiceDictation();
-          onNotify(`Dictation error: ${err}`);
+          const friendly =
+            err === 'not-allowed' || err === 'service-not-allowed'
+              ? 'Microphone access blocked. Allow mic permission in browser settings (or open in a new tab).'
+              : `Voice typing error: ${err}`;
+          setVoiceError(friendly);
+          onNotify(friendly);
         };
 
         rec.onend = () => {
@@ -650,7 +668,9 @@ export function TypeCraftKeyboard({
         rec.start();
       } catch {
         stopVoiceDictation();
-        onNotify('Unable to start microphone in this browser');
+        const msg = 'Unable to start microphone in this browser.';
+        setVoiceError(msg);
+        onNotify(msg);
       }
     };
 
@@ -668,8 +688,6 @@ export function TypeCraftKeyboard({
     handsFreeVoiceEnabled,
     dictationTone,
     secondaryLang,
-    cursorPos,
-    currentText,
     onCommitText,
     onSelectAll,
     onEnterAction,
@@ -696,8 +714,7 @@ export function TypeCraftKeyboard({
     } else if (action === 'emoji') {
       setDrawerOpen('emoji');
     } else if (action === 'settings') {
-      setDrawerOpen('settings');
-      onNotify('Opened Keyboard Settings Mode');
+      setDrawerOpen((d) => (d === 'settings' ? 'none' : 'settings'));
     }
   }, [
     settingsLongPressKey,
@@ -1316,6 +1333,27 @@ export function TypeCraftKeyboard({
         )}
       </div>
 
+      {/* Voice Error / Unsupported Banner */}
+      {voiceError && !isListening && (
+        <div
+          className="flex items-center justify-between gap-2 px-3 py-1.5 text-[11px]"
+          style={{
+            backgroundColor: '#7F1D1D',
+            color: '#FFFFFF',
+          }}
+        >
+          <span className="min-w-0 flex-1 truncate">{voiceError}</span>
+          <button
+            type="button"
+            onClick={() => setVoiceError(null)}
+            aria-label="Dismiss voice error"
+            className="shrink-0 rounded bg-white/20 px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Live Speak-to-Type & Hands-Free Listening Banner */}
       {isListening && (
         <div
@@ -1886,10 +1924,7 @@ export function TypeCraftKeyboard({
                 onTrigger={() => setMode(mode === 'letters' ? 'symbols' : 'letters')}
                 onCustomLongPress={
                   settingsLongPressKey === 'symbols'
-                    ? () => {
-                        setDrawerOpen('settings');
-                        onNotify('Opened Keyboard Settings Mode');
-                      }
+                    ? () => setDrawerOpen((d) => (d === 'settings' ? 'none' : 'settings'))
                     : undefined
                 }
               />
@@ -1913,10 +1948,7 @@ export function TypeCraftKeyboard({
                 onTrigger={(override) => commitPunctuationSmart(override ?? ',')}
                 onCustomLongPress={
                   settingsLongPressKey === 'comma'
-                    ? () => {
-                        setDrawerOpen('settings');
-                        onNotify('Opened Keyboard Settings Mode');
-                      }
+                    ? () => setDrawerOpen((d) => (d === 'settings' ? 'none' : 'settings'))
                     : undefined
                 }
               />
@@ -2008,10 +2040,7 @@ export function TypeCraftKeyboard({
                 onTrigger={(override) => commitPunctuationSmart(override ?? '.')}
                 onCustomLongPress={
                   settingsLongPressKey === 'period'
-                    ? () => {
-                        setDrawerOpen('settings');
-                        onNotify('Opened Keyboard Settings Mode');
-                      }
+                    ? () => setDrawerOpen((d) => (d === 'settings' ? 'none' : 'settings'))
                     : undefined
                 }
               />

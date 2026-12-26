@@ -76,6 +76,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     fun setIncognitoMode(enabled: Boolean) = viewModelScope.launch { prefsRepo.setIncognitoMode(enabled) }
     fun setToolbarCollapsed(collapsed: Boolean) = viewModelScope.launch { prefsRepo.setToolbarCollapsed(collapsed) }
     fun setVoiceButtonEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setVoiceButtonEnabled(enabled) }
+    fun setHandsFreeVoiceEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setHandsFreeVoiceEnabled(enabled) }
     fun setAiPredictionsEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setAiPredictionsEnabled(enabled) }
     fun setAiWritingAssistEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setAiWritingAssistEnabled(enabled) }
     fun setEmojiSuggestionsEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setEmojiSuggestionsEnabled(enabled) }

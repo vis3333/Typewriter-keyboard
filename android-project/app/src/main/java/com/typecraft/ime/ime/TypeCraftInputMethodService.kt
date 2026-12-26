@@ -1,14 +1,18 @@
 package com.typecraft.ime.ime
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,7 +37,10 @@ import com.typecraft.ime.model.KeyboardLayer
 import com.typecraft.ime.model.ShiftMode
 import com.typecraft.ime.model.ShiftState
 import com.typecraft.ime.model.ToolbarDrawer
+import com.typecraft.ime.nlp.DictationTone
 import com.typecraft.ime.nlp.PredictionEngine
+import com.typecraft.ime.nlp.VoiceCommandResult
+import com.typecraft.ime.nlp.VoiceDictationManager
 import com.typecraft.ime.nlp.WritingAssistEngine
 import com.typecraft.ime.ui.MainActivity
 import com.typecraft.ime.ui.keyboard.TypeCraftKeyboardView
@@ -49,6 +56,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
     private lateinit var soundEngine: MechanicalSoundEngine
     private lateinit var hapticManager: HapticFeedbackManager
     private lateinit var clipboardHistoryManager: ClipboardHistoryManager
+    private lateinit var voiceDictationManager: VoiceDictationManager
 
     private val prefsRepo by lazy { (application as TypeCraftApp).preferencesRepository }
     private val predictionEngine = PredictionEngine()
@@ -61,6 +69,8 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
     private var uiResetToken by mutableIntStateOf(0)
     private var liveWpm by mutableIntStateOf(0)
     private var predictions by mutableStateOf<List<String>>(emptyList())
+    private var isVoiceListening by mutableStateOf(false)
+    private var voicePartialText by mutableStateOf("")
 
     private val keystrokeTimestamps = ArrayDeque<Long>()
 
@@ -78,6 +88,16 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
             isIncognito = { currentSettings.incognitoMode },
         )
         clipboardHistoryManager.start()
+        voiceDictationManager = VoiceDictationManager(
+            context = this,
+            onCleanedText = { text -> commitVoiceText(text) },
+            onStateChange = { listening ->
+                isVoiceListening = listening
+                if (!listening) voicePartialText = ""
+            },
+            onPartialText = { partial -> voicePartialText = partial },
+            onVoiceCommand = { cmd -> handleVoiceCommand(cmd) },
+        )
 
         lifecycleScope.launch {
             currentSettings = prefsRepo.settingsFlow.first()
@@ -118,6 +138,8 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     enterActionType = enterActionType,
                     wpm = liveWpm,
                     predictions = predictions,
+                    isVoiceListening = isVoiceListening,
+                    voicePartialText = voicePartialText,
                     clipboardItems = clipboardHistoryManager.items,
                     onKeyFeedback = { audioKind -> triggerFeedback(audioKind) },
                     onCommitText = { text -> handleCommitText(text) },
@@ -127,6 +149,8 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     onCycleSoundProfile = { cycleSoundProfile() },
                     onOpenAppSettings = { openAppSettings() },
                     onStartVoiceTyping = { startVoiceTyping() },
+                    onStopVoiceTyping = { voiceDictationManager.stop() },
+                    onToggleHandsFreeVoice = { toggleHandsFreeVoice() },
                     onRecordRecentEmoji = { emoji -> recordRecentEmoji(emoji) },
                     onShiftTap = { handleShiftTap() },
                     onBackspacePress = { deleteSingleCharacter() },
@@ -192,6 +216,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         stopAcceleratingBackspace()
+        voiceDictationManager.stop()
         resetToPrimaryAlphabetScreen()
         super.onFinishInputView(finishingInput)
     }
@@ -213,6 +238,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
 
     override fun onDestroy() {
         stopAcceleratingBackspace()
+        voiceDictationManager.stop()
         predictionJob?.cancel()
         predictionJob = null
         clipboardHistoryManager.stop()
@@ -467,6 +493,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                 "keyHeightDp" -> prefsRepo.setKeyHeightDp(value as Int)
                 "toolbarCollapsed" -> prefsRepo.setToolbarCollapsed(value as Boolean)
                 "voiceButtonEnabled" -> prefsRepo.setVoiceButtonEnabled(value as Boolean)
+                "handsFreeVoiceEnabled" -> prefsRepo.setHandsFreeVoiceEnabled(value as Boolean)
                 "aiPredictionsEnabled" -> prefsRepo.setAiPredictionsEnabled(value as Boolean)
                 "aiWritingAssistEnabled" -> prefsRepo.setAiWritingAssistEnabled(value as Boolean)
                 "emojiSuggestionsEnabled" -> prefsRepo.setEmojiSuggestionsEnabled(value as Boolean)
@@ -597,16 +624,77 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun startVoiceTyping() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (isVoiceListening) {
+            voiceDictationManager.stop()
+            return
         }
-        val launched = runCatching {
-            startActivity(intent)
-        }.isSuccess
-        if (!launched) {
-            Toast.makeText(this, "Voice typing is not available on this device", Toast.LENGTH_SHORT).show()
+        val hasPermission = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasPermission) {
+            Toast.makeText(this, "Allow Microphone permission in TypeCraft settings", Toast.LENGTH_LONG).show()
+            val permIntent = Intent(this, MainActivity::class.java).apply {
+                putExtra(MainActivity.EXTRA_REQUEST_MIC, true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            startActivity(permIntent)
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            val fallbackIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val launched = runCatching { startActivity(fallbackIntent) }.isSuccess
+            if (!launched) {
+                Toast.makeText(this, "Voice recognition is not available on this device", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        voiceDictationManager.startListening(
+            tone = DictationTone.NATURAL,
+            languageTag = "en-IN",
+            handsFree = currentSettings.handsFreeVoiceEnabled,
+        )
+    }
+
+    private fun toggleHandsFreeVoice() {
+        val next = !currentSettings.handsFreeVoiceEnabled
+        lifecycleScope.launch {
+            prefsRepo.setHandsFreeVoiceEnabled(next)
+        }
+        if (isVoiceListening) {
+            voiceDictationManager.startListening(
+                tone = DictationTone.NATURAL,
+                languageTag = "en-IN",
+                handsFree = next,
+            )
+        }
+    }
+
+    private fun commitVoiceText(text: String) {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+        val prefix = if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
+        ic.commitText("$prefix$text ", 1)
+        recordKeystroke(text.length)
+        refreshPredictions()
+    }
+
+    private fun handleVoiceCommand(cmd: VoiceCommandResult) {
+        when (cmd) {
+            VoiceCommandResult.StopListening -> Toast.makeText(this, "Hands-free paused", Toast.LENGTH_SHORT).show()
+            VoiceCommandResult.NewLine -> currentInputConnection?.commitText("\n", 1)
+            VoiceCommandResult.NewParagraph -> currentInputConnection?.commitText("\n\n", 1)
+            VoiceCommandResult.DeleteLastWord -> deletePrecedingWord()
+            VoiceCommandResult.ClearAll -> {
+                currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+                currentInputConnection?.commitText("", 1)
+            }
+            VoiceCommandResult.Send -> handleEnterAction()
+            is VoiceCommandResult.Text -> commitVoiceText(cmd.value)
         }
     }
 

@@ -2,8 +2,10 @@ package com.typecraft.ime.ui.companion
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,7 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -60,9 +64,17 @@ import com.typecraft.ime.data.SoundProfile
 import com.typecraft.ime.theme.KeyboardThemeSpec
 import com.typecraft.ime.theme.KeyboardThemes
 
+private const val DEVELOPER_UPI_ID = "vr.vishalrana33@okaxis"
+private const val DEVELOPER_UPI_URI =
+    "upi://pay?pa=vr.vishalrana33@okaxis&pn=Vishal%20Rana&tn=Support%20TypeCraft%20IME&cu=INR"
+
 @Composable
-fun CompanionScreen(viewModel: CompanionViewModel) {
+fun CompanionScreen(
+    viewModel: CompanionViewModel,
+    onRequestMicPermission: () -> Unit = {},
+) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val settings by viewModel.settings.collectAsState()
     val status by viewModel.imeStatus.collectAsState()
     var activeTab by remember { mutableIntStateOf(0) }
@@ -297,6 +309,14 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
                 ) {
                     Text("Smart, Voice & AI Features", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink)
                     ToggleRow("Voice Mic Button", "Show Speak to Type button on top bar", settings.voiceButtonEnabled, ink, muted, viewModel::setVoiceButtonEnabled)
+                    ToggleRow("Hands-Free Continuous Voice", "Keep listening across pauses with voice commands", settings.handsFreeVoiceEnabled, ink, muted, viewModel::setHandsFreeVoiceEnabled)
+                    Button(
+                        onClick = onRequestMicPermission,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF4F2EE), contentColor = ink),
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text("Allow Microphone Permission", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
                     ToggleRow("Word Suggestions", "3-chip live prediction strip above keyboard", settings.showSuggestions, ink, muted, viewModel::setShowSuggestions)
                     ToggleRow("AI Text Prediction", "Context-aware next-word predictions", settings.aiPredictionsEnabled, ink, muted, viewModel::setAiPredictionsEnabled)
                     ToggleRow("AI Writing Assist", "Tone rewrite, proofread, and smart replies", settings.aiWritingAssistEnabled, ink, muted, viewModel::setAiWritingAssistEnabled)
@@ -654,6 +674,40 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
                         }
                     }
                     HorizontalDivider(color = hairline)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFFAF8F5))
+                            .border(1.dp, hairline, RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("UPI ID (Buy Me a Coffee)", fontSize = 11.sp, color = muted)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = DEVELOPER_UPI_ID,
+                                fontSize = 13.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ink,
+                            )
+                            Text(
+                                text = "Copy",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = crimson,
+                                modifier = Modifier.clickable {
+                                    clipboard.setText(AnnotatedString(DEVELOPER_UPI_ID))
+                                    Toast.makeText(context, "Copied UPI ID: $DEVELOPER_UPI_ID", Toast.LENGTH_SHORT).show()
+                                },
+                            )
+                        }
+                    }
                     Button(
                         onClick = { showCoffeeDialog = true },
                         modifier = Modifier.fillMaxWidth(),
@@ -664,16 +718,11 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         Text(
-                            text = "☕  Buy Me a Coffee",
+                            text = "☕  Buy Me a Coffee (UPI)",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                    Text(
-                        text = "Payment option coming soon — thank you for your support!",
-                        fontSize = 11.sp,
-                        color = muted,
-                    )
                 }
             }
         }
@@ -684,15 +733,50 @@ fun CompanionScreen(viewModel: CompanionViewModel) {
             onDismissRequest = { showCoffeeDialog = false },
             title = { Text("Buy Me a Coffee", fontWeight = FontWeight.SemiBold) },
             text = {
-                Text(
-                    "Thank you for supporting Vishal Rana (Made in India 🇮🇳)! Payment options (UPI / Buy Me a Coffee) will be added in an upcoming update.",
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Support Vishal Rana (Made in India 🇮🇳) via UPI:",
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                    )
+                    Text(
+                        DEVELOPER_UPI_ID,
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = ink,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(DEVELOPER_UPI_ID))
+                                Toast.makeText(context, "Copied UPI ID", Toast.LENGTH_SHORT).show()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF4F2EE), contentColor = ink),
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text("Copy UPI", fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick = {
+                                val opened = runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEVELOPER_UPI_URI)))
+                                }.isSuccess
+                                if (!opened) {
+                                    Toast.makeText(context, "No UPI app found. Copy $DEVELOPER_UPI_ID", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFDD00), contentColor = ink),
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text("Pay via UPI", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = { showCoffeeDialog = false }) {
-                    Text("Got it", color = crimson, fontWeight = FontWeight.SemiBold)
+                    Text("Close", color = crimson, fontWeight = FontWeight.SemiBold)
                 }
             },
         )

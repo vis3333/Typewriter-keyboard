@@ -53,6 +53,9 @@ const WORD_FREQ_STORAGE_KEY = 'typecraft_word_freq_v1';
 const SETTINGS_STORAGE_KEY = 'typecraft_settings_v3';
 const RECENT_EMOJIS_STORAGE_KEY = 'typecraft_recent_emojis_v1';
 const SHORTCUTS_STORAGE_KEY = 'typecraft_shortcuts_v1';
+const DEVELOPER_UPI_ID = 'vr.vishalrana33@okaxis';
+const DEVELOPER_UPI_URI =
+  'upi://pay?pa=vr.vishalrana33@okaxis&pn=Vishal%20Rana&tn=Support%20TypeCraft%20IME&cu=INR';
 
 const BILINGUAL_OPTIONS: Array<{ id: SecondaryLanguage; label: string }> = [
   { id: 'none', label: 'Off' },
@@ -173,6 +176,7 @@ export default function App() {
     }
   });
   const [coffeeModalOpen, setCoffeeModalOpen] = useState(false);
+  const [copiedUpi, setCopiedUpi] = useState(false);
 
   useEffect(() => {
     try {
@@ -848,6 +852,17 @@ export default function App() {
         .slice(0, 4),
     [typoCounts],
   );
+
+  const handleCopyUpi = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(DEVELOPER_UPI_ID);
+    } catch {
+      // ignore clipboard errors in restricted frames
+    }
+    setCopiedUpi(true);
+    showToast(`Copied UPI ID: ${DEVELOPER_UPI_ID}`);
+    window.setTimeout(() => setCopiedUpi(false), 1800);
+  }, [showToast]);
 
   const handleQuickDictateBubble = () => {
     document.getElementById('playground')?.scrollIntoView({ behavior: 'smooth' });
@@ -1552,9 +1567,18 @@ export default function App() {
                   <Coffee className="h-4 w-4" strokeWidth={2.2} />
                   <span>Buy Me a Coffee</span>
                 </button>
-                <span className="text-[11px] text-[#57534E]">
-                  Payment option coming soon
-                </span>
+                <div className="flex items-center gap-2 text-[11px] text-[#57534E]">
+                  <span>UPI:</span>
+                  <span className="font-mono font-semibold text-[#171717]">{DEVELOPER_UPI_ID}</span>
+                  <button
+                    type="button"
+                    onClick={handleCopyUpi}
+                    className="inline-flex items-center gap-1 font-semibold text-[#B92B27] hover:underline cursor-pointer"
+                  >
+                    {copiedUpi ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    <span>{copiedUpi ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1595,17 +1619,45 @@ export default function App() {
               </button>
             </div>
             <p className="mt-4 text-sm leading-relaxed text-[#44403C]">
-              Thank you for wanting to support TypeCraft IME! Payment options (UPI / Buy Me a Coffee /
-              card checkout) will be added here soon.
+              Thank you for supporting TypeCraft IME! Send a coffee directly via UPI:
             </p>
-            <div className="mt-5 flex justify-end">
+            <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#171717]/12 bg-[#FAF8F5] px-3.5 py-2.5">
+              <span className="truncate font-mono text-sm font-semibold text-[#171717]">
+                {DEVELOPER_UPI_ID}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyUpi}
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-white px-2.5 text-xs font-semibold text-[#171717] border border-[#171717]/12 hover:bg-[#F4F2EE] cursor-pointer"
+              >
+                {copiedUpi ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[#1F6E43]" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </div>
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setCoffeeModalOpen(false)}
-                className="h-9 rounded-lg bg-[#171717] px-4 text-xs font-semibold text-white hover:bg-[#2A2A2A] cursor-pointer"
+                className="h-9 rounded-lg border border-[#171717]/15 bg-white px-4 text-xs font-semibold text-[#171717] hover:bg-[#F4F2EE] cursor-pointer"
               >
-                Got it
+                Close
               </button>
+              <a
+                href={DEVELOPER_UPI_URI}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#FFDD00] px-4 text-xs font-semibold text-[#171717] hover:brightness-95"
+              >
+                <Coffee className="h-3.5 w-3.5" strokeWidth={2.2} />
+                <span>Pay via UPI</span>
+              </a>
             </div>
           </div>
         </div>
