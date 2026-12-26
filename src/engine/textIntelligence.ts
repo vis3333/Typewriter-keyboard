@@ -53,28 +53,141 @@ export const DEFAULT_TEXT_SHORTCUTS: TextShortcut[] = [
   { trigger: 'np', expansion: 'No problem at all!' },
   { trigger: 'lmk', expansion: 'Let me know what works best.' },
   { trigger: 'tbh', expansion: 'To be honest,' },
-  { trigger: 'sig', expansion: 'Best regards,\nTypeCraft User' },
+  { trigger: 'sig', expansion: "Best regards,\nLET'S TYPE User" },
 ];
 
 export const EMOJI_KEYWORD_MAP: Record<string, string> = {
-  happy: '😊', joy: '😄', smile: '😀', lol: '😂', haha: '😂', funny: '🤣',
-  love: '❤️', heart: '❤️', miss: '🥹', cute: '🥹', wow: '🤩', cool: '😎',
-  awesome: '🔥', fire: '🔥', lit: '🔥', great: '👍', good: '👍', ok: '👍', yes: '✅',
-  done: '✅', fixed: '✅', no: '❌', wrong: '❌', thanks: '🙏', thank: '🙏', please: '🙏',
-  party: '🎉', congrats: '🎉', celebrate: '🥳', birthday: '🎂', coffee: '☕', tea: '🍵',
-  matcha: '🍵', food: '🍕', pizza: '🍕', burger: '🍔', morning: '☀️', night: '🌙',
-  sleep: '😴', tired: '😴', sad: '😢', cry: '😭', sorry: '🙏', angry: '😡',
-  idea: '💡', smart: '🧠', think: '🤔', ai: '✨', magic: '✨', sparkle: '✨',
+  // Emotions & Faces
+  happy: '😊', joy: '😄', smile: '😀', smiling: '😊', glad: '😊', cheerful: '😁',
+  lol: '😂', haha: '😂', hilarious: '🤣', funny: '🤣', laugh: '😂', laughing: '😂',
+  lmao: '🤣', rofl: '🤣', giggle: '🤭', wink: '😉', blush: '😊', shy: '😳',
+  love: '❤️', loved: '❤️', loving: '🥰', heart: '❤️', hearts: '💕', kiss: '😘',
+  crush: '😍', adore: '🥰', romantic: '💖', miss: '🥹', cute: '🥹', sweet: '🥰',
+  hug: '🤗', hugs: '🤗', care: '🤗', proud: '🥹', blessed: '🙏', grateful: '🙏',
+  wow: '🤩', amazing: '🤩', incredible: '🤯', cool: '😎', swag: '😎', chill: '😌',
+  awesome: '🔥', fire: '🔥', lit: '🔥', hot: '🔥', epic: '🔥', goat: '🐐',
+  great: '👍', good: '👍', nice: '👍', ok: '👍', okay: '👌', perfect: '💯',
+  yes: '✅', yup: '👍', yep: '👍', agree: '🤝', done: '✅', fixed: '✅',
+  no: '❌', nope: '🙅', wrong: '❌', bad: '👎', sad: '😢', unhappy: '😔',
+  cry: '😭', crying: '😭', tears: '😭', sorry: '🙏', oops: '😅', awkward: '😅',
+  angry: '😡', mad: '😠', annoyed: '😒', tired: '😴', sleepy: '😴', sleep: '😴',
+  exhausted: '😩', bored: '😑', sick: '🤒', fever: '🤒', dizzy: '😵',
+  shocked: '😱', scared: '😨', nervous: '😬', worried: '😟', confused: '😕',
+  think: '🤔', thinking: '🤔', hmm: '🤔', maybe: '🤷', idk: '🤷', shrug: '🤷',
+  mindblown: '🤯', crazy: '🤪', silly: '😜', nerd: '🤓', party: '🎉',
+  // Greetings & Reactions
+  hello: '👋', hi: '👋', hey: '👋', hiya: '👋', welcome: '🤗', bye: '👋', goodbye: '👋',
+  thanks: '🙏', thank: '🙏', thx: '🙏', please: '🙏', pls: '🙏', pray: '🙏',
+  clap: '👏', bravo: '👏', congrats: '🎉', congratulations: '🎉', celebrate: '🥳',
+  cheers: '🥂', toast: '🥂', yay: '🥳', woo: '🎉', strong: '💪', gym: '💪',
+  muscle: '💪', power: '💪', respect: '🫡', salute: '🫡', wave: '👋',
+  // India & Culture
+  india: '🇮🇳', indian: '🇮🇳', namaste: '🙏', chai: '☕', diwali: '🪔', diya: '🪔',
+  holi: '🎨', biryani: '🍛', curry: '🍛', samosa: '🥟', masala: '🌶️', cricket: '🏏',
+  // Food & Drink
+  coffee: '☕', tea: '🍵', matcha: '🍵', water: '💧', juice: '🧃', beer: '🍺',
+  wine: '🍷', drink: '🥤', food: '🍕', pizza: '🍕', burger: '🍔', fries: '🍟',
+  taco: '🌮', sushi: '🍣', pasta: '🍝', noodles: '🍜', rice: '🍚', bread: '🍞',
+  cake: '🎂', birthday: '🎂', bday: '🎂', cookie: '🍪', chocolate: '🍫',
+  icecream: '🍦', candy: '🍬', apple: '🍎', mango: '🥭', banana: '🍌', hungry: '🤤',
+  // Nature, Weather & Time
+  morning: '🌅', sunrise: '🌅', night: '🌙', midnight: '🌙', moon: '🌙',
+  sun: '☀️', sunny: '☀️', rain: '🌧️', rainy: '🌧️', storm: '⛈️', thunder: '⚡',
+  snow: '❄️', winter: '❄️', cold: '🥶', summer: '🏖️', beach: '🏖️', ocean: '🌊',
+  cloud: '☁️', rainbow: '🌈', flower: '🌸', rose: '🌹', tree: '🌳', leaf: '🍃',
+  earth: '🌍', world: '🌍', firecracker: '🎆', fireworks: '🎆', star: '⭐',
+  // Animals
+  dog: '🐶', puppy: '🐶', cat: '🐱', kitty: '🐱', lion: '🦁', tiger: '🐯',
+  bear: '🐻', panda: '🐼', monkey: '🐵', rabbit: '🐰', bird: '🐦', fish: '🐟',
+  butterfly: '🦋', bee: '🐝', unicorn: '🦄',
+  // Work, Tech & Everyday
+  idea: '💡', smart: '🧠', brain: '🧠', ai: '✨', magic: '✨', sparkle: '✨',
   fast: '⚡', speed: '⚡', rocket: '🚀', launch: '🚀', keyboard: '⌨️', type: '⌨️',
-  phone: '📞', call: '📞', email: '📧', note: '📝', write: '✍️', work: '💻',
-  money: '💰', pay: '💰', music: '🎵', movie: '🎬', game: '🎮', win: '🏆',
-  goal: '🎯', home: '🏠', car: '🚗', flight: '✈️', time: '⏰', calendar: '📅',
-  meeting: '🤝', deal: '🤝', star: '⭐', theme: '🎨', sound: '🔊', mic: '🎙️',
-  voice: '🎙️', lock: '🔒', rain: '🌧️', snow: '❄️', sun: '☀️', flower: '🌸',
-  dog: '🐶', cat: '🐱', hello: '👋', hi: '👋', hey: '👋', bye: '👋',
-  clap: '👏', pray: '🙏', strong: '💪', gym: '💪', book: '📚', gift: '🎁',
-  check: '✔️', warn: '⚠️', pin: '📌', link: '🔗', photo: '📷', video: '🎥',
+  typing: '⌨️', laptop: '💻', computer: '💻', code: '💻', coding: '💻', work: '💼',
+  office: '🏢', phone: '📞', call: '📞', email: '📧', mail: '📧', message: '💬',
+  chat: '💬', note: '📝', write: '✍️', book: '📚', study: '📚', exam: '📝',
+  money: '💰', cash: '💵', pay: '💰', rupee: '₹', rich: '🤑', shopping: '🛍️',
+  music: '🎵', song: '🎶', dance: '💃', movie: '🎬', film: '🎬', game: '🎮',
+  gaming: '🎮', win: '🏆', winner: '🏆', champion: '🏆', trophy: '🏆', medal: '🥇',
+  goal: '🎯', target: '🎯', football: '⚽', soccer: '⚽', basketball: '🏀',
+  home: '🏠', house: '🏠', car: '🚗', bike: '🏍️', scooter: '🛵', bus: '🚌',
+  train: '🚆', flight: '✈️', plane: '✈️', travel: '✈️', trip: '🧳', vacation: '🏖️',
+  time: '⏰', clock: '⏰', late: '⏰', calendar: '📅', today: '📅', tomorrow: '📅',
+  meeting: '🤝', deal: '🤝', team: '👥', friend: '🫂', friends: '👯', family: '👨‍👩‍👧‍👦',
+  gift: '🎁', present: '🎁', crown: '👑', king: '👑', queen: '👑', theme: '🎨',
+  art: '🎨', sound: '🔊', mic: '🎙️', voice: '🎙️', lock: '🔒', key: '🔑',
+  check: '✔️', warn: '⚠️', warning: '⚠️', alert: '🚨', pin: '📌', link: '🔗',
+  photo: '📷', camera: '📷', video: '🎥', doctor: '🩺', health: '❤️‍🩹', peace: '✌️',
+  luck: '🍀', lucky: '🍀', hope: '🤞',
 };
+
+export const EMOJI_PHRASE_MAP: Record<string, string> = {
+  'good morning': '🌅',
+  'good night': '🌙',
+  'sweet dreams': '😴',
+  'happy birthday': '🎂',
+  'thank you': '🙏',
+  'miss you': '🥹',
+  'love you': '❤️',
+  'on my way': '🛵',
+  'well done': '👏',
+  'fingers crossed': '🤞',
+  'mind blown': '🤯',
+  'thumbs up': '👍',
+  'thumbs down': '👎',
+  'high five': '🙌',
+  'good luck': '🍀',
+  'take care': '🤗',
+  'see you': '👋',
+  'happy diwali': '🪔',
+  'happy holi': '🎨',
+  'jai hind': '🇮🇳',
+  'no problem': '👌',
+  'my bad': '😅',
+  'so proud': '🥹',
+  'lets go': '🚀',
+  "let's go": '🚀',
+  'breaking news': '🚨',
+  'tea time': '🍵',
+  'chai time': '☕',
+  'coffee break': '☕',
+};
+
+function findEmojiForContext(
+  activeWordLower: string,
+  prevWordLower: string,
+  beforeText: string,
+): string | null {
+  const trailingClean = beforeText
+    .toLowerCase()
+    .replace(/[!?.:,;]+$/g, '')
+    .trim();
+  if (trailingClean.includes(' ')) {
+    const tokens = trailingClean.split(/\s+/);
+    if (tokens.length >= 2) {
+      const twoWord = `${tokens[tokens.length - 2]} ${tokens[tokens.length - 1]}`;
+      if (EMOJI_PHRASE_MAP[twoWord]) return EMOJI_PHRASE_MAP[twoWord];
+    }
+    if (tokens.length >= 3) {
+      const threeWord = `${tokens[tokens.length - 3]} ${tokens[tokens.length - 2]} ${tokens[tokens.length - 1]}`;
+      if (EMOJI_PHRASE_MAP[threeWord]) return EMOJI_PHRASE_MAP[threeWord];
+    }
+  }
+  if (activeWordLower) {
+    if (EMOJI_KEYWORD_MAP[activeWordLower]) return EMOJI_KEYWORD_MAP[activeWordLower];
+    if (activeWordLower.length >= 3) {
+      for (const [key, emoji] of Object.entries(EMOJI_KEYWORD_MAP)) {
+        if (key.startsWith(activeWordLower) && key.length - activeWordLower.length <= 5) {
+          return emoji;
+        }
+      }
+    }
+  }
+  if (prevWordLower && EMOJI_KEYWORD_MAP[prevWordLower]) {
+    return EMOJI_KEYWORD_MAP[prevWordLower];
+  }
+  return null;
+}
 
 /**
  * Safe recursive-descent arithmetic evaluator (no eval/Function).
@@ -557,8 +670,8 @@ export function getWordSuggestions(
       word: capNext ? w[0].toUpperCase() + w.slice(1) : w,
       source: 'next',
     }));
-    if (options.emojiSuggestions && prevWord) {
-      const em = EMOJI_KEYWORD_MAP[prevWord];
+    if (options.emojiSuggestions) {
+      const em = findEmojiForContext('', prevWord, before);
       if (em) {
         return [{ word: em, source: 'emoji' as const, replaceLen: 0 }, base[0], base[1]].filter(Boolean);
       }
@@ -597,7 +710,7 @@ export function getWordSuggestions(
   }
 
   if (options.emojiSuggestions) {
-    const em = EMOJI_KEYWORD_MAP[lower];
+    const em = findEmojiForContext(lower, '', before);
     if (em) {
       results.push({ word: em, source: 'emoji', replaceLen: 0 });
     }
@@ -1139,3 +1252,128 @@ export const WRITING_ASSIST_OPTIONS: Array<{ id: WritingAssistAction; label: str
   { id: 'upper', label: 'UPPER' },
   { id: 'lower', label: 'lower' },
 ];
+
+export type ReplyTone = 'casual' | 'professional' | 'concise';
+
+export interface IncomingMessagePreset {
+  id: string;
+  sender: string;
+  text: string;
+}
+
+export const INCOMING_MESSAGE_PRESETS: IncomingMessagePreset[] = [
+  { id: 'meet', sender: 'Aarav', text: 'Can we meet at 4 PM today?' },
+  { id: 'late', sender: 'Priya', text: 'Are you running late or on the way?' },
+  { id: 'bday', sender: 'Rohan', text: 'Happy birthday! Wishing you an amazing year 🎉' },
+  { id: 'file', sender: 'Neha', text: 'Did you get a chance to send the report file?' },
+  { id: 'dinner', sender: 'Kabir', text: 'Dinner tonight? Thinking biryani or pizza.' },
+  { id: 'call', sender: 'Ananya', text: 'Are you free for a quick call?' },
+];
+
+/**
+ * Instant, zero-latency automated reply generator modeled after Gboard / Messages Smart Reply.
+ * Classifies incoming message intent and adapts replies to Casual, Professional, or Concise tone.
+ */
+export function generateAutoReplies(incomingRaw: string, tone: ReplyTone = 'casual'): string[] {
+  const msg = incomingRaw.trim().toLowerCase();
+  if (!msg) {
+    if (tone === 'professional') {
+      return ['Thank you for reaching out.', 'Noted, I will follow up shortly.', 'Sounds good—let us connect soon.'];
+    }
+    if (tone === 'concise') {
+      return ['Sounds good!', 'On it.', 'Got it, thanks.'];
+    }
+    return ['Hey! Sounds good 😊', 'Got it, thanks!', 'Talk soon 👋'];
+  }
+
+  const has = (re: RegExp) => re.test(msg);
+
+  let replies: string[];
+  if (has(/\b(birthday|bday|congrats|congratulations|celebrat)/)) {
+    replies =
+      tone === 'professional'
+        ? ['Thank you so much for your kind wishes!', 'Really appreciate the thoughtful message.', 'Thank you—wishing you the best as well!']
+        : tone === 'concise'
+          ? ['Thank you! 🎉', 'Means a lot!', 'Appreciate it 🙏']
+          : ['Thank you so much!! 🥰🎉', 'Aww, that made my day! Thank you!', 'Appreciate it a ton! Let’s celebrate soon 🎂'];
+  } else if (has(/\b(late|eta|where are you|on the way|omw|reach|arrive)/)) {
+    replies =
+      tone === 'professional'
+        ? ['I am on my way and will arrive shortly.', 'Running a few minutes behind—thank you for waiting.', 'Almost there, will update you in 5 minutes.']
+        : tone === 'concise'
+          ? ['On my way!', '5 mins away.', 'Almost there!']
+          : ['On my way! Be there in 10 mins 🛵', 'Just stepped out, almost there!', 'Traffic slowed me down a bit—reaching soon 😅'];
+  } else if (has(/\b(meet|meeting|schedule|4 ?pm|3 ?pm|5 ?pm|tomorrow|today|time|reschedule)/)) {
+    replies =
+      tone === 'professional'
+        ? ['Yes, that time works well for me.', 'Could we push it by 30 minutes?', 'Let me check my calendar and confirm shortly.']
+        : tone === 'concise'
+          ? ['Works for me!', 'Can we do later?', 'I’ll confirm soon.']
+          : ['Yep, works great for me! 👍', 'Can we shift it by 30 mins?', 'Let me check and get right back to you!'];
+  } else if (has(/\b(call|phone|ring|talk|zoom|speak)/)) {
+    replies =
+      tone === 'professional'
+        ? ['I am available for a quick call now.', 'Could we speak in 15 minutes?', 'Please share a convenient time and I will call back.']
+        : tone === 'concise'
+          ? ['Sure, call now!', 'Give me 10 mins.', 'Can I text?']
+          : ['Sure, free now! Give me a ring 📞', 'In a task right now—can I call in 15 mins?', 'Hey! Better to text for a bit if that works?'];
+  } else if (has(/\b(file|report|doc|document|send|share|review|deck|pdf|update|finish|done)/)) {
+    replies =
+      tone === 'professional'
+        ? ['I will share the updated file shortly.', 'Just wrapping up final checks and sending it over.', 'Yes, it is completed—sending now.']
+        : tone === 'concise'
+          ? ['Sending now!', 'Almost done.', 'Will share today.']
+          : ['Just finishing up—sending it over soon! 📎', 'Yep, done! Dropping it in your inbox now.', 'On it! You’ll have it in a few mins 👍'];
+  } else if (has(/\b(dinner|lunch|coffee|chai|pizza|biryani|food|eat|hangout|plan)/)) {
+    replies =
+      tone === 'professional'
+        ? ['I would be glad to join—what time works best?', 'Thank you for the invite! Let me confirm shortly.', 'Sounds great, please share the location.']
+        : tone === 'concise'
+          ? ['I’m in!', 'Let’s do biryani!', 'Raincheck?']
+          : ['Count me in! Let’s grab it 😋', 'Chai or dinner sounds amazing—what time?', 'Can’t make tonight, let’s plan tomorrow?'];
+  } else if (has(/\b(thanks|thank you|thx|appreciate|grateful)/)) {
+    replies =
+      tone === 'professional'
+        ? ['You are very welcome. Happy to help.', 'Glad I could assist—let me know if anything else arises.', 'My pleasure!']
+        : tone === 'concise'
+          ? ['Anytime!', 'You’re welcome!', 'No problem 👍']
+          : ['Anytime! Happy to help 😊', 'You’re welcome! Always here 🙏', 'Of course! No worries at all ✨'];
+  } else if (has(/\b(sorry|apologize|my bad|missed|forgot)/)) {
+    replies =
+      tone === 'professional'
+        ? ['No problem at all—thank you for letting me know.', 'Completely understood. Let us continue from here.', 'Not an issue, appreciate the update.']
+        : tone === 'concise'
+          ? ['No worries!', 'All good.', 'Totally fine.']
+          : ['No worries at all! Happens to everyone 😊', 'All good, thanks for letting me know!', 'Don’t sweat it—we’re good 👍'];
+  } else if (has(/\b(good morning|morning|gm)\b/)) {
+    replies =
+      tone === 'professional'
+        ? ['Good morning! Wishing you a productive day ahead.', 'Good morning—hope all is well on your end.', 'Morning! Ready when you are.']
+        : tone === 'concise'
+          ? ['Good morning! 🌅', 'Morning!', 'GM, coffee? ☕']
+          : ['Good morning! Have an awesome day 🌅', 'Morning! Grabbed your chai/coffee yet? ☕', 'Hey, good morning! How’s today looking?'];
+  } else if (has(/\b(good night|gn|sleep|night)\b/)) {
+    replies =
+      tone === 'professional'
+        ? ['Good night, and speak tomorrow.', 'Have a restful evening—talk soon.', 'Good night!']
+        : tone === 'concise'
+          ? ['Good night! 🌙', 'Sleep well!', 'Talk tomorrow!']
+          : ['Good night! Sweet dreams 🌙✨', 'Sleep well—catch up tomorrow!', 'Night! Take care 😊'];
+  } else if (has(/\?$/)) {
+    replies =
+      tone === 'professional'
+        ? ['Yes, that sounds good to me.', 'Let me verify and get back to you shortly.', 'Not at the moment—could we revisit later?']
+        : tone === 'concise'
+          ? ['Yes!', 'Not sure yet.', 'Maybe later.']
+          : ['Yep, sounds good to me! 👍', 'Let me double-check and tell you soon!', 'Not right now, can we check later?'];
+  } else {
+    replies =
+      tone === 'professional'
+        ? ['Thank you for the update—noted.', 'Sounds good, I will keep this in mind.', 'Let me know how you would like to proceed.']
+        : tone === 'concise'
+          ? ['Got it!', 'Sounds good.', 'Nice!']
+          : ['Got it, thanks for the update! 👍', 'Sounds awesome!', 'Nice! Let me know what’s next 😊'];
+  }
+
+  return replies.slice(0, 3);
+}

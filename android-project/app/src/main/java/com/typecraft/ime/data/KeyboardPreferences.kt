@@ -68,8 +68,11 @@ data class KeyboardSettings(
     val inlineCalculatorEnabled: Boolean = true,
     val textShortcutsEnabled: Boolean = true,
     val reduceMotionEnabled: Boolean = false,
+    val commaLongPressEnabled: Boolean = true,
     val recentEmojis: String = "😀,😂,❤️,🔥,👍,✨,🙏,🎉",
     val customThemesSerialized: String = "",
+    val customMediaSerialized: String = "",
+    val recentMediaIds: String = "",
 )
 
 class KeyboardPreferencesRepository(private val context: Context) {
@@ -112,8 +115,11 @@ class KeyboardPreferencesRepository(private val context: Context) {
         val INLINE_CALCULATOR_ENABLED = booleanPreferencesKey("inline_calculator_enabled")
         val TEXT_SHORTCUTS_ENABLED = booleanPreferencesKey("text_shortcuts_enabled")
         val REDUCE_MOTION_ENABLED = booleanPreferencesKey("reduce_motion_enabled")
+        val COMMA_LONG_PRESS_ENABLED = booleanPreferencesKey("comma_long_press_enabled")
         val RECENT_EMOJIS = stringPreferencesKey("recent_emojis")
         val CUSTOM_THEMES_SERIALIZED = stringPreferencesKey("custom_themes_serialized")
+        val CUSTOM_MEDIA_SERIALIZED = stringPreferencesKey("custom_media_serialized")
+        val RECENT_MEDIA_IDS = stringPreferencesKey("recent_media_ids")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = context.keyboardDataStore.data.map { prefs ->
@@ -161,8 +167,11 @@ class KeyboardPreferencesRepository(private val context: Context) {
             inlineCalculatorEnabled = prefs[Keys.INLINE_CALCULATOR_ENABLED] ?: true,
             textShortcutsEnabled = prefs[Keys.TEXT_SHORTCUTS_ENABLED] ?: true,
             reduceMotionEnabled = prefs[Keys.REDUCE_MOTION_ENABLED] ?: false,
+            commaLongPressEnabled = prefs[Keys.COMMA_LONG_PRESS_ENABLED] ?: true,
             recentEmojis = prefs[Keys.RECENT_EMOJIS] ?: "😀,😂,❤️,🔥,👍,✨,🙏,🎉",
             customThemesSerialized = prefs[Keys.CUSTOM_THEMES_SERIALIZED] ?: "",
+            customMediaSerialized = prefs[Keys.CUSTOM_MEDIA_SERIALIZED] ?: "",
+            recentMediaIds = prefs[Keys.RECENT_MEDIA_IDS] ?: "",
         )
     }
 
@@ -331,5 +340,25 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
     suspend fun setCustomThemesSerialized(serialized: String) {
         context.keyboardDataStore.edit { it[Keys.CUSTOM_THEMES_SERIALIZED] = serialized }
+    }
+
+    suspend fun setCustomMediaSerialized(serialized: String) {
+        context.keyboardDataStore.edit { it[Keys.CUSTOM_MEDIA_SERIALIZED] = serialized }
+    }
+
+    suspend fun setCommaLongPressEnabled(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[Keys.COMMA_LONG_PRESS_ENABLED] = enabled }
+    }
+
+    suspend fun recordRecentMediaId(mediaId: String) {
+        val clean = mediaId.trim().replace(",", "")
+        if (clean.isEmpty()) return
+        context.keyboardDataStore.edit { prefs ->
+            val current = (prefs[Keys.RECENT_MEDIA_IDS] ?: "")
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && it != clean }
+            prefs[Keys.RECENT_MEDIA_IDS] = (listOf(clean) + current).take(24).joinToString(",")
+        }
     }
 }

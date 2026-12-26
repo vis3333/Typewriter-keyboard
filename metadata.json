@@ -1,6 +1,6 @@
 {
-  "name": "TypeCraft IME",
-  "description": "Production-ready native Android mechanical and vintage typewriter keyboard (Kotlin, Jetpack Compose, SoundPool, VibrationEffect) with an interactive browser studio and full project exporter.",
+  "name": "LET'S TYPE",
+  "description": "LET'S TYPE — expressive mechanical and smart Android keyboard with automated reply suggestions, Gboard-style GIFs/stickers, live emoji predictions, and a companion studio.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

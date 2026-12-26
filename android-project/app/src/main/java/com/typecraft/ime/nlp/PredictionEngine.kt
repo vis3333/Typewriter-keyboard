@@ -77,7 +77,7 @@ class PredictionEngine {
             val lower = activePrefix.lowercase()
             val typoFix = commonTypos[lower]
             val shortcut = if (enableTextShortcuts) defaultShortcuts[lower] else null
-            val emoji = if (enableEmojiSuggestions) emojiKeywords[lower] else null
+            val emoji = if (enableEmojiSuggestions) findEmojiForContext(lower, null, window) else null
             val matches = collectPrefixMatches(lower, limit = 32)
                 .sortedByDescending { scoreWord(it.word, it.baseFrequency, lower) }
                 .map { matchCase(activePrefix, it.word) }
@@ -149,10 +149,14 @@ class PredictionEngine {
         ranked.addAll(
             bigramCandidates.sortedByDescending { userFrequency[it.lowercase()] ?: 0 },
         )
-        if (enableEmojiSuggestions && prevWord != null) {
-            val prevEmoji = emojiKeywords[prevWord]
-            if (prevEmoji != null && ranked.size < maxResults) {
-                ranked.add(prevEmoji)
+        if (enableEmojiSuggestions) {
+            val prevEmoji = findEmojiForContext(null, prevWord, window)
+            if (prevEmoji != null && !ranked.contains(prevEmoji)) {
+                val withEmoji = LinkedHashSet<String>()
+                withEmoji.add(prevEmoji)
+                ranked.forEach { if (withEmoji.size < maxResults) withEmoji.add(it) }
+                ranked.clear()
+                ranked.addAll(withEmoji)
             }
         }
         for (starter in defaultStarters) {
@@ -535,41 +539,111 @@ class PredictionEngine {
         )
 
         private val emojiKeywords = mapOf(
-            "happy" to "😊",
-            "smile" to "😄",
-            "laugh" to "😂",
-            "lol" to "😂",
-            "love" to "❤️",
-            "heart" to "❤️",
-            "fire" to "🔥",
-            "lit" to "🔥",
-            "ok" to "👌",
-            "good" to "👍",
-            "yes" to "👍",
-            "thanks" to "🙏",
-            "thank" to "🙏",
-            "please" to "🙏",
-            "rocket" to "🚀",
-            "cool" to "😎",
-            "clap" to "👏",
-            "star" to "⭐",
-            "music" to "🎵",
-            "coffee" to "☕",
-            "sun" to "☀️",
-            "moon" to "🌙",
-            "check" to "✅",
-            "done" to "✅",
-            "idea" to "💡",
-            "party" to "🎉",
-            "sad" to "😢",
-            "wow" to "😮",
-            "think" to "🤔",
-            "wave" to "👋",
-            "hi" to "👋",
-            "hey" to "👋",
+            // Emotions & Faces
+            "happy" to "😊", "joy" to "😄", "smile" to "😄", "smiling" to "😊", "glad" to "😊",
+            "laugh" to "😂", "laughing" to "😂", "lol" to "😂", "haha" to "😂", "funny" to "🤣",
+            "rofl" to "🤣", "lmao" to "🤣", "wink" to "😉", "blush" to "😊", "shy" to "😳",
+            "love" to "❤️", "loved" to "❤️", "loving" to "🥰", "heart" to "❤️", "kiss" to "😘",
+            "crush" to "😍", "cute" to "🥹", "sweet" to "🥰", "miss" to "🥹", "hug" to "🤗",
+            "hugs" to "🤗", "proud" to "🥹", "blessed" to "🙏", "wow" to "🤩", "amazing" to "🤩",
+            "fire" to "🔥", "lit" to "🔥", "awesome" to "🔥", "cool" to "😎", "chill" to "😌",
+            "ok" to "👌", "okay" to "👌", "good" to "👍", "great" to "👍", "nice" to "👍",
+            "yes" to "👍", "perfect" to "💯", "done" to "✅", "check" to "✅", "no" to "❌",
+            "nope" to "🙅", "sad" to "😢", "cry" to "😭", "crying" to "😭", "sorry" to "🙏",
+            "oops" to "😅", "angry" to "😡", "mad" to "😠", "tired" to "😴", "sleep" to "😴",
+            "sleepy" to "😴", "sick" to "🤒", "shocked" to "😱", "think" to "🤔", "thinking" to "🤔",
+            "hmm" to "🤔", "mindblown" to "🤯", "crazy" to "🤪", "nerd" to "🤓", "party" to "🎉",
+            // Greetings & Reactions
+            "hi" to "👋", "hey" to "👋", "hello" to "👋", "bye" to "👋", "wave" to "👋",
+            "thanks" to "🙏", "thank" to "🙏", "please" to "🙏", "pray" to "🙏", "clap" to "👏",
+            "bravo" to "👏", "congrats" to "🎉", "celebrate" to "🥳", "cheers" to "🥂",
+            "strong" to "💪", "gym" to "💪", "respect" to "🫡", "salute" to "🫡",
+            // India & Culture
+            "india" to "🇮🇳", "namaste" to "🙏", "chai" to "☕", "diwali" to "🪔", "diya" to "🪔",
+            "holi" to "🎨", "biryani" to "🍛", "samosa" to "🥟", "cricket" to "🏏",
+            // Food & Drink
+            "coffee" to "☕", "tea" to "🍵", "water" to "💧", "food" to "🍕", "pizza" to "🍕",
+            "burger" to "🍔", "cake" to "🎂", "birthday" to "🎂", "bday" to "🎂", "hungry" to "🤤",
+            "icecream" to "🍦", "chocolate" to "🍫", "mango" to "🥭",
+            // Nature & Time
+            "morning" to "🌅", "night" to "🌙", "sun" to "☀️", "moon" to "🌙", "rain" to "🌧️",
+            "snow" to "❄️", "cold" to "🥶", "beach" to "🏖️", "rainbow" to "🌈", "flower" to "🌸",
+            "rose" to "🌹", "star" to "⭐", "earth" to "🌍", "fireworks" to "🎆",
+            // Animals
+            "dog" to "🐶", "cat" to "🐱", "lion" to "🦁", "panda" to "🐼", "unicorn" to "🦄",
+            // Work, Tech & Everyday
+            "idea" to "💡", "smart" to "🧠", "magic" to "✨", "sparkle" to "✨", "fast" to "⚡",
+            "rocket" to "🚀", "launch" to "🚀", "keyboard" to "⌨️", "typing" to "⌨️", "work" to "💼",
+            "code" to "💻", "coding" to "💻", "phone" to "📞", "call" to "📞", "email" to "📧",
+            "note" to "📝", "book" to "📚", "money" to "💰", "pay" to "💰", "music" to "🎵",
+            "song" to "🎶", "dance" to "💃", "movie" to "🎬", "game" to "🎮", "win" to "🏆",
+            "winner" to "🏆", "goal" to "🎯", "home" to "🏠", "car" to "🚗", "flight" to "✈️",
+            "travel" to "✈️", "time" to "⏰", "late" to "⏰", "calendar" to "📅", "meeting" to "🤝",
+            "gift" to "🎁", "crown" to "👑", "theme" to "🎨", "mic" to "🎙️", "voice" to "🎙️",
+            "lock" to "🔒", "luck" to "🍀", "hope" to "🤞", "peace" to "✌️",
         )
 
-        private val emojiSet = emojiKeywords.values.toSet()
+        private val emojiPhrases = mapOf(
+            "good morning" to "🌅",
+            "good night" to "🌙",
+            "sweet dreams" to "😴",
+            "happy birthday" to "🎂",
+            "thank you" to "🙏",
+            "miss you" to "🥹",
+            "love you" to "❤️",
+            "on my way" to "🛵",
+            "well done" to "👏",
+            "fingers crossed" to "🤞",
+            "mind blown" to "🤯",
+            "thumbs up" to "👍",
+            "thumbs down" to "👎",
+            "high five" to "🙌",
+            "good luck" to "🍀",
+            "take care" to "🤗",
+            "see you" to "👋",
+            "happy diwali" to "🪔",
+            "happy holi" to "🎨",
+            "jai hind" to "🇮🇳",
+            "no problem" to "👌",
+            "my bad" to "😅",
+            "lets go" to "🚀",
+            "let's go" to "🚀",
+            "chai time" to "☕",
+            "coffee break" to "☕",
+        )
+
+        private val emojiSet = emojiKeywords.values.toSet() + emojiPhrases.values.toSet()
+
+        private fun findEmojiForContext(
+            activeLower: String?,
+            prevLower: String?,
+            window: String,
+        ): String? {
+            val cleaned = window.lowercase().trimEnd { it in "!?.:,; " }
+            if (cleaned.contains(' ')) {
+                val tokens = cleaned.split(Regex("\\s+"))
+                if (tokens.size >= 2) {
+                    val two = "${tokens[tokens.size - 2]} ${tokens[tokens.size - 1]}"
+                    emojiPhrases[two]?.let { return it }
+                }
+                if (tokens.size >= 3) {
+                    val three = "${tokens[tokens.size - 3]} ${tokens[tokens.size - 2]} ${tokens[tokens.size - 1]}"
+                    emojiPhrases[three]?.let { return it }
+                }
+            }
+            if (!activeLower.isNullOrEmpty()) {
+                emojiKeywords[activeLower]?.let { return it }
+                if (activeLower.length >= 3) {
+                    emojiKeywords.entries.firstOrNull { (k, _) ->
+                        k.startsWith(activeLower) && k.length - activeLower.length <= 5
+                    }?.let { return it.value }
+                }
+            }
+            if (!prevLower.isNullOrEmpty()) {
+                emojiKeywords[prevLower]?.let { return it }
+            }
+            return null
+        }
 
         private val commonTypos = mapOf(
             "teh" to "the",

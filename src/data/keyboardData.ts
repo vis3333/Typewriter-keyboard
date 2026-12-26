@@ -729,6 +729,6 @@ export const FANCY_SYMBOLS: string[] = [
 export const PRACTICE_SENTENCES: string[] = [
   'The quick brown fox jumps over the lazy dog while testing every mechanical switch.',
   'Design is not just what it looks like and feels like; design is how it works.',
-  'TypeCraft blends SwiftKey clipboard pinning, Gboard text editing, and Samsung Keys Cafe.',
+  "LET'S TYPE blends automated smart replies, Gboard text editing, and tactile mechanical feel.",
   'Remember to test numbers like 1954, 2026, and 1234567890 on both rows and the numpad.',
 ];

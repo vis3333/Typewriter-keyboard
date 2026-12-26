@@ -3,16 +3,20 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Bevel Shadow -->
+    <!-- Keycap Bevel Base -->
     <path
-        android:fillColor="#9A9180"
-        android:pathData="M30,36h48a8,8 0 0 1 8,8v30a8,8 0 0 1 -8,8h-48a8,8 0 0 1 -8,-8v-30a8,8 0 0 1 8,-8z" />
-    <!-- Ivory Keycap Face -->
+        android:fillColor="#CBD5E1"
+        android:pathData="M31,37h46a8,8 0 0 1 8,8v29a8,8 0 0 1 -8,8h-46a8,8 0 0 1 -8,-8v-29a8,8 0 0 1 8,-8z" />
+    <!-- Sculpted Alabaster Keycap Face -->
     <path
-        android:fillColor="#F6F2E8"
-        android:pathData="M30,30h48a8,8 0 0 1 8,8v28a8,8 0 0 1 -8,8h-48a8,8 0 0 1 -8,-8v-28a8,8 0 0 1 8,-8z" />
-    <!-- Typebar 'T' Legend -->
+        android:fillColor="#F8FAFC"
+        android:pathData="M31,30h46a8,8 0 0 1 8,8v27a8,8 0 0 1 -8,8h-46a8,8 0 0 1 -8,-8v-27a8,8 0 0 1 8,-8z" />
+    <!-- Signal Vermilion Typing Cursor Slash -->
     <path
-        android:fillColor="#221F1A"
-        android:pathData="M42,42h24v6h-9v16h-6v-16h-9z" />
+        android:fillColor="#E63946"
+        android:pathData="M41,62l6,-22h5.2l-6,22z" />
+    <!-- Signal Vermilion Lightning Accent -->
+    <path
+        android:fillColor="#E63946"
+        android:pathData="M56.5,40h9.5l-4.5,9.5h5.8l-11,14.5l2.8,-10h-5.2z" />
 </vector>

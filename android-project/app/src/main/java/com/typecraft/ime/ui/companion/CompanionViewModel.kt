@@ -2,12 +2,16 @@ package com.typecraft.ime.ui.companion
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.typecraft.ime.TypeCraftApp
 import com.typecraft.ime.data.KeyboardSettings
+import com.typecraft.ime.data.MediaCatalog
+import com.typecraft.ime.data.MediaKind
+import com.typecraft.ime.data.MediaStickerItem
 import com.typecraft.ime.data.SoundProfile
 import com.typecraft.ime.data.ThemeId
 import com.typecraft.ime.theme.KeyboardThemeSpec
@@ -94,6 +98,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     fun setInlineCalculatorEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setInlineCalculatorEnabled(enabled) }
     fun setTextShortcutsEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setTextShortcutsEnabled(enabled) }
     fun setReduceMotionEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setReduceMotionEnabled(enabled) }
+    fun setCommaLongPressEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepo.setCommaLongPressEnabled(enabled) }
 
     fun saveCustomTheme(theme: KeyboardThemeSpec) = viewModelScope.launch {
         val current = KeyboardThemes.parseCustomThemes(settings.value.customThemesSerialized)
@@ -119,5 +124,54 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
         if (settings.value.skinId == id) {
             prefsRepo.setSkinId("olivetti")
         }
+    }
+
+    fun importCustomMedia(
+        context: Context,
+        uri: Uri,
+        title: String,
+        tags: String,
+        kind: MediaKind,
+        onResult: (Boolean) -> Unit = {},
+    ) = viewModelScope.launch {
+        val created = MediaCatalog.copyPickedMediaToInternal(context, uri, title, tags, kind)
+        if (created == null) {
+            onResult(false)
+            return@launch
+        }
+        val current = MediaCatalog.parseCustom(settings.value.customMediaSerialized)
+        val updated = listOf(created) + current.filterNot { it.id == created.id }
+        prefsRepo.setCustomMediaSerialized(MediaCatalog.serializeCustom(updated))
+        onResult(true)
+    }
+
+    fun createQuickSticker(title: String, emoji: String, tags: String, kind: MediaKind) =
+        viewModelScope.launch {
+            val cleanTitle = title.trim().ifEmpty { if (kind == MediaKind.GIF) "My GIF" else "My Sticker" }
+            val created = MediaStickerItem(
+                id = "custom_${System.currentTimeMillis()}",
+                kind = kind,
+                title = cleanTitle.take(28),
+                emoji = emoji.trim().ifEmpty { "✨" }.take(4),
+                caption = cleanTitle.take(12).uppercase(),
+                tags = tags.trim().lowercase().ifEmpty { cleanTitle.lowercase() },
+                bgHex = 0xFFFAF8F5,
+                accentHex = 0xFFB92B27,
+                pack = "Custom",
+                isCustom = true,
+            )
+            val current = MediaCatalog.parseCustom(settings.value.customMediaSerialized)
+            val updated = listOf(created) + current.filterNot { it.id == created.id }
+            prefsRepo.setCustomMediaSerialized(MediaCatalog.serializeCustom(updated))
+        }
+
+    fun deleteCustomMedia(id: String) = viewModelScope.launch {
+        val current = MediaCatalog.parseCustom(settings.value.customMediaSerialized)
+        val removed = current.firstOrNull { it.id == id }
+        removed?.localFilePath?.let { path ->
+            runCatching { java.io.File(path).delete() }
+        }
+        val updated = current.filterNot { it.id == id }
+        prefsRepo.setCustomMediaSerialized(MediaCatalog.serializeCustom(updated))
     }
 }

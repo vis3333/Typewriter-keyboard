@@ -48,6 +48,7 @@ import {
 } from '../data/keyboardData';
 import { KeyAudioKind, SwitchProfileId, soundEngine } from '../engine/mechanicalAudio';
 import { triggerHaptic } from '../engine/haptics';
+import { MediaItem } from '../data/mediaLibrary';
 import {
   DictationTone,
   SecondaryLanguage,
@@ -116,6 +117,11 @@ export interface TypeCraftKeyboardProps {
   smartReplies: string[];
   recentEmojis: string[];
   onRecordRecentEmoji: (emoji: string) => void;
+  onPickMedia?: (item: MediaItem) => void;
+  customMedia?: MediaItem[];
+  recentMedia?: MediaItem[];
+  onAddCustomMedia?: (item: MediaItem) => void;
+  onDeleteCustomMedia?: (id: string) => void;
   textShortcuts: TextShortcut[];
   onCommitText: (text: string) => void;
   onReplaceActiveWord: (word: string, appendSpace?: boolean, replaceLenOverride?: number) => void;
@@ -194,6 +200,11 @@ export function TypeCraftKeyboard({
   smartReplies,
   recentEmojis,
   onRecordRecentEmoji,
+  onPickMedia,
+  customMedia,
+  recentMedia,
+  onAddCustomMedia,
+  onDeleteCustomMedia,
   textShortcuts,
   onCommitText,
   onReplaceActiveWord,
@@ -263,6 +274,7 @@ export function TypeCraftKeyboard({
     inlineCalculatorEnabled,
     textShortcutsEnabled,
     reduceMotionEnabled,
+    commaLongPressEnabled,
     settingsLongPressKey,
     spaceLongPressAction,
     spellCheckEnabled,
@@ -1780,6 +1792,15 @@ export function TypeCraftKeyboard({
               if (isEmoji) onRecordRecentEmoji(text);
               onCommitText(text);
             }}
+            onPickMedia={(item) => {
+              playFeedback('space');
+              if (onPickMedia) onPickMedia(item);
+              else onCommitText(`[${item.type.toUpperCase()}: ${item.title}]`);
+            }}
+            customMedia={customMedia}
+            recentMedia={recentMedia}
+            onAddCustomMedia={onAddCustomMedia}
+            onDeleteCustomMedia={onDeleteCustomMedia}
             onBackspace={() => {
               playFeedback('backspace');
               handleBackspaceTap();
@@ -2015,8 +2036,12 @@ export function TypeCraftKeyboard({
                 variant="modifier"
                 flexGrow={0.95}
                 showPopup={showKeyPopup}
-                showAltHints={showAltHints || settingsLongPressKey === 'comma'}
-                altHintOverride={settingsLongPressKey === 'comma' ? '⚙' : undefined}
+                showAltHints={
+                  showAltHints || (commaLongPressEnabled && settingsLongPressKey === 'comma')
+                }
+                altHintOverride={
+                  commaLongPressEnabled && settingsLongPressKey === 'comma' ? '⚙' : undefined
+                }
                 longPressDelayMs={longPressDelayMs}
                 highContrast={highContrast}
                 reduceMotion={reduceMotionEnabled}
@@ -2024,7 +2049,7 @@ export function TypeCraftKeyboard({
                 onPressStart={() => playFeedback('letter')}
                 onTrigger={(override) => commitPunctuationSmart(override ?? ',')}
                 onCustomLongPress={
-                  settingsLongPressKey === 'comma'
+                  commaLongPressEnabled && settingsLongPressKey === 'comma'
                     ? () => setDrawerOpen((d) => (d === 'settings' ? 'none' : 'settings'))
                     : undefined
                 }

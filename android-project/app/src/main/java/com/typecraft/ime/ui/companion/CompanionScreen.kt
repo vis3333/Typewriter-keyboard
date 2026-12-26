@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,6 +62,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.typecraft.ime.data.MediaCatalog
+import com.typecraft.ime.data.MediaKind
 import com.typecraft.ime.data.SoundProfile
 import com.typecraft.ime.theme.KeyboardThemeSpec
 import com.typecraft.ime.theme.KeyboardThemes
@@ -89,6 +93,34 @@ fun CompanionScreen(
     var draftTextHex by remember { mutableStateOf("#F1F5F9") }
     var draftRadius by remember { mutableIntStateOf(11) }
     var showCoffeeDialog by remember { mutableStateOf(false) }
+    var mediaSearch by remember { mutableStateOf("") }
+    var newMediaTitle by remember { mutableStateOf("") }
+    var newMediaTags by remember { mutableStateOf("") }
+    var newMediaEmoji by remember { mutableStateOf("✨") }
+    var newMediaKind by remember { mutableStateOf(MediaKind.STICKER) }
+
+    val mediaPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.importCustomMedia(
+                context = context,
+                uri = uri,
+                title = newMediaTitle,
+                tags = newMediaTags,
+                kind = newMediaKind,
+            ) { saved ->
+                val msg = if (saved) {
+                    newMediaTitle = ""
+                    newMediaTags = ""
+                    "Added custom ${if (newMediaKind == MediaKind.GIF) "GIF" else "sticker"}!"
+                } else {
+                    "Pick a GIF/PNG/WebP/JPG under 3 MB."
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val paperBg = Color(0xFFFBF9F3)
     val ink = Color(0xFF171717)
@@ -349,6 +381,7 @@ fun CompanionScreen(
                     ToggleRow("Floating Key Popup", "Show enlarged letter bubble on press", settings.showKeyPopup, ink, muted, viewModel::setShowKeyPopup)
                     ToggleRow("Alternate Key Hints", "Show subtle secondary character hints", settings.showAltHints, ink, muted, viewModel::setShowAltHints)
                     ToggleRow("Dynamic App Theme", "Auto-adjust colors to active app & dark/light screen", settings.dynamicThemeEnabled, ink, muted, viewModel::setDynamicThemeEnabled)
+                    ToggleRow("Comma Long-Press Quick Access", "Hold comma key to open quick settings", settings.commaLongPressEnabled, ink, muted, viewModel::setCommaLongPressEnabled)
                     ToggleRow("Fast Typing Mode", "Reduce key animations for lowest latency", settings.reduceMotionEnabled, ink, muted, viewModel::setReduceMotionEnabled)
                     ToggleRow("Collapse Top Toolbar", "Start minimized to a slim 10.dp pill", settings.toolbarCollapsed, ink, muted, viewModel::setToolbarCollapsed)
                     ToggleRow("Incognito Mode", "Pause clipboard history and prediction learning", settings.incognitoMode, ink, muted, viewModel::setIncognitoMode)
@@ -627,6 +660,128 @@ fun CompanionScreen(
                                         modifier = Modifier
                                             .size(18.dp)
                                             .clickable { viewModel.deleteCustomTheme(theme.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Custom GIFs & Stickers Studio Card
+                    val customMediaList = remember(settings.customMediaSerialized, mediaSearch) {
+                        MediaCatalog.search(MediaCatalog.parseCustom(settings.customMediaSerialized), mediaSearch)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White)
+                            .border(1.dp, hairline, RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Custom GIFs & Stickers", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                        Text(
+                            "Import GIF/PNG/WebP images from your phone or create quick sticker badges. They appear right inside the keyboard GIF & Stickers tabs.",
+                            fontSize = 12.sp,
+                            color = muted,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(MediaKind.STICKER to "Sticker", MediaKind.GIF to "GIF").forEach { (kind, label) ->
+                                val active = newMediaKind == kind
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (active) ink else Color(0xFFF4F2EE))
+                                        .clickable { newMediaKind = kind }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                ) {
+                                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (active) Color.White else ink)
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = newMediaTitle,
+                            onValueChange = { newMediaTitle = it },
+                            label = { Text("Title (e.g., Party Time)", fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = newMediaTags,
+                                onValueChange = { newMediaTags = it },
+                                label = { Text("Search tags", fontSize = 12.sp) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = newMediaEmoji,
+                                onValueChange = { newMediaEmoji = it.take(4) },
+                                label = { Text("Icon", fontSize = 12.sp) },
+                                singleLine = true,
+                                modifier = Modifier.size(width = 76.dp, height = 60.dp),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { mediaPickerLauncher.launch("image/*") },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = crimson, contentColor = Color.White),
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Text("Import Image / GIF", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Button(
+                                onClick = {
+                                    if (newMediaTitle.isNotBlank()) {
+                                        viewModel.createQuickSticker(newMediaTitle, newMediaEmoji, newMediaTags, newMediaKind)
+                                        newMediaTitle = ""
+                                        newMediaTags = ""
+                                        Toast.makeText(context, "Saved custom badge!", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, "Enter a title first", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White),
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Text("Create Badge", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        if (settings.customMediaSerialized.isNotBlank()) {
+                            OutlinedTextField(
+                                value = mediaSearch,
+                                onValueChange = { mediaSearch = it },
+                                label = { Text("Search my GIFs & stickers", fontSize = 12.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            customMediaList.forEach { item ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFFFAF8F5))
+                                        .border(1.dp, hairline, RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(item.emoji, fontSize = 20.sp)
+                                        Column {
+                                            Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ink)
+                                            Text("${item.kind.name} · ${item.tags}", fontSize = 11.sp, color = muted)
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Delete custom media",
+                                        tint = muted,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clickable { viewModel.deleteCustomMedia(item.id) },
                                     )
                                 }
                             }

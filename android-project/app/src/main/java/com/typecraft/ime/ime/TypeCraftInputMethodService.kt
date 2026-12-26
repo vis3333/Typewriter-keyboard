@@ -30,6 +30,8 @@ import com.typecraft.ime.audio.KeyAudioKind
 import com.typecraft.ime.audio.MechanicalSoundEngine
 import com.typecraft.ime.clipboard.ClipboardHistoryManager
 import com.typecraft.ime.data.KeyboardSettings
+import com.typecraft.ime.data.MediaCatalog
+import com.typecraft.ime.data.MediaStickerItem
 import com.typecraft.ime.data.SoundProfile
 import com.typecraft.ime.haptics.HapticFeedbackManager
 import com.typecraft.ime.haptics.HapticKind
@@ -165,6 +167,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                     onStopVoiceTyping = { voiceDictationManager.stop() },
                     onToggleHandsFreeVoice = { toggleHandsFreeVoice() },
                     onRecordRecentEmoji = { emoji -> recordRecentEmoji(emoji) },
+                    onCommitMedia = { item -> handleCommitMedia(item) },
                     onShiftTap = { handleShiftTap() },
                     onBackspacePress = { deleteSingleCharacter() },
                     onBackspaceSwipeLeft = { deletePrecedingWord() },
@@ -586,6 +589,7 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
                 "reduceMotionEnabled" -> prefsRepo.setReduceMotionEnabled(value as Boolean)
                 "swipeTypingEnabled" -> prefsRepo.setSwipeTypingEnabled(value as Boolean)
                 "dynamicThemeEnabled" -> prefsRepo.setDynamicThemeEnabled(value as Boolean)
+                "commaLongPressEnabled" -> prefsRepo.setCommaLongPressEnabled(value as Boolean)
             }
         }
     }
@@ -787,6 +791,24 @@ class TypeCraftInputMethodService : LifecycleInputMethodService() {
     private fun recordRecentEmoji(emoji: String) {
         lifecycleScope.launch {
             prefsRepo.recordRecentEmoji(emoji)
+        }
+    }
+
+    private fun handleCommitMedia(item: MediaStickerItem) {
+        val ic = currentInputConnection ?: return
+        lifecycleScope.launch {
+            prefsRepo.recordRecentMediaId(item.id)
+            val sentRich = withContext(Dispatchers.IO) {
+                MediaCatalog.commitMediaToEditor(
+                    context = this@TypeCraftInputMethodService,
+                    ic = ic,
+                    editorInfo = currentInputEditorInfo,
+                    item = item,
+                )
+            }
+            if (sentRich) {
+                recordKeystroke(2)
+            }
         }
     }
 }

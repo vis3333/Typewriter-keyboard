@@ -205,7 +205,7 @@ export function ThemeStudio({
       name: draftName.trim() || 'Untitled Custom Skin',
       era: 'User Studio',
       category: 'Samsung Keys Cafe',
-      summary: 'Created in TypeCraft Theme Studio.',
+      summary: "Created in LET'S TYPE Theme Studio.",
       deckBg: draftDeck,
       keyFace: draftKeyFace,
       keyBevel: draftKeyBevel,
@@ -243,7 +243,7 @@ export function ThemeStudio({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${activeTheme.id}.typecraft-theme.json`;
+    a.download = `${activeTheme.id}.lets-type-theme.json`;
     a.click();
     URL.revokeObjectURL(url);
     onNotify(`Exported ${activeTheme.name} JSON`);
@@ -632,7 +632,7 @@ export function ThemeStudio({
             >
               <span className="opacity-70">suggest</span>
               <span className="font-semibold" style={{ color: draftAccent }}>
-                {draftName.trim() || 'TypeCraft'}
+                {draftName.trim() || "LET'S TYPE"}
               </span>
               <span className="opacity-70">theme</span>
             </div>

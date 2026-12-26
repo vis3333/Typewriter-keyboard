@@ -97,6 +97,9 @@ import androidx.compose.ui.unit.sp
 import com.typecraft.ime.audio.KeyAudioKind
 import com.typecraft.ime.data.EmojiCatalog
 import com.typecraft.ime.data.KeyboardSettings
+import com.typecraft.ime.data.MediaCatalog
+import com.typecraft.ime.data.MediaKind
+import com.typecraft.ime.data.MediaStickerItem
 import com.typecraft.ime.model.ClipboardEntry
 import com.typecraft.ime.model.DisplayMode
 import com.typecraft.ime.model.EnterActionType
@@ -140,6 +143,7 @@ fun TypeCraftKeyboardView(
     onStopVoiceTyping: () -> Unit = {},
     onToggleHandsFreeVoice: () -> Unit = {},
     onRecordRecentEmoji: (String) -> Unit = {},
+    onCommitMedia: (MediaStickerItem) -> Unit = {},
     onShiftTap: () -> Unit,
     onBackspacePress: () -> Unit,
     onBackspaceSwipeLeft: () -> Unit = {},
@@ -187,6 +191,7 @@ fun TypeCraftKeyboardView(
     var emojiSearch by remember { mutableStateOf("") }
     var emojiSearchActive by remember { mutableStateOf(false) }
     var selectedEmojiCat by remember { mutableStateOf("Smileys") }
+    var selectedMediaMode by remember { mutableStateOf("Emoji") }
     var swipeResetCounter by remember { mutableIntStateOf(0) }
     var matrixRootOrigin by remember { mutableStateOf(Offset.Zero) }
     val keyBoundsInRoot = remember { mutableStateMapOf<String, Rect>() }
@@ -730,6 +735,7 @@ fun TypeCraftKeyboardView(
                             Triple("showAltHints", "Alt Hints", settings.showAltHints),
                             Triple("swipeTypingEnabled", "Swipe / Glide", settings.swipeTypingEnabled),
                             Triple("dynamicThemeEnabled", "Dynamic Theme", settings.dynamicThemeEnabled),
+                            Triple("commaLongPressEnabled", "Comma Hold", settings.commaLongPressEnabled),
                             Triple("cursorScrubEnabled", "Space Scrubbing", settings.cursorScrubEnabled),
                             Triple("reduceMotionEnabled", "Fast Mode", settings.reduceMotionEnabled),
                             Triple("incognitoMode", "Incognito Mode", settings.incognitoMode),
@@ -980,20 +986,35 @@ fun TypeCraftKeyboardView(
                 HorizontalDivider(color = theme.deckBorder, thickness = 1.dp)
             }
 
-            // Compact Emoji Search Bar + Instant Match Strip (ONLY shown while typing a search term on the alphabet keys)
+            // Compact Media Search Bar + Instant Match Strip (shown while typing a search term on alphabet keys)
             if (activeDrawer == ToolbarDrawer.EMOJI && emojiSearchActive) {
                 val recentList = remember(settings.recentEmojis) {
                     settings.recentEmojis.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 }
+                val isMediaSearch = selectedMediaMode == "GIF" || selectedMediaMode == "Stickers"
+                val searchMediaKind = if (selectedMediaMode == "GIF") MediaKind.GIF else MediaKind.STICKER
+                val mediaMatches = remember(emojiSearch, selectedMediaMode, settings.customMediaSerialized) {
+                    if (isMediaSearch) {
+                        MediaCatalog.search(
+                            MediaCatalog.allWithCustom(settings.customMediaSerialized, searchMediaKind),
+                            emojiSearch,
+                        )
+                    } else {
+                        emptyList()
+                    }
+                }
                 val emojiCatalog = EmojiCatalog.all
-                val searchMatches = remember(emojiSearch, recentList) {
-                    val q = emojiSearch.trim().lowercase()
-                    if (q.isEmpty()) recentList
-                    else emojiCatalog.filter {
-                        it.glyph.contains(q) ||
-                            it.keywords.contains(q) ||
-                            it.category.lowercase().contains(q)
-                    }.map { it.glyph }
+                val searchMatches = remember(emojiSearch, recentList, isMediaSearch) {
+                    if (isMediaSearch) emptyList()
+                    else {
+                        val q = emojiSearch.trim().lowercase()
+                        if (q.isEmpty()) recentList
+                        else emojiCatalog.filter {
+                            it.glyph.contains(q) ||
+                                it.keywords.contains(q) ||
+                                it.category.lowercase().contains(q)
+                        }.map { it.glyph }
+                    }
                 }
 
                 Column(
@@ -1020,12 +1041,16 @@ fun TypeCraftKeyboardView(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Search,
-                                contentDescription = "Search emoji",
+                                contentDescription = "Search media",
                                 tint = theme.accentFace,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = if (emojiSearch.isNotEmpty()) "$emojiSearch|" else "Type to search emojis...|",
+                                text = if (emojiSearch.isNotEmpty()) {
+                                    "$emojiSearch|"
+                                } else {
+                                    "Type to search ${selectedMediaMode.lowercase()}...|"
+                                },
                                 color = theme.keyText,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -1055,7 +1080,46 @@ fun TypeCraftKeyboardView(
                         }
                     }
 
-                    if (searchMatches.isEmpty()) {
+                    if (isMediaSearch) {
+                        if (mediaMatches.isEmpty()) {
+                            Text(
+                                text = "No matching $selectedMediaMode for \"$emojiSearch\"",
+                                color = theme.toolbarMuted,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        } else {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(mediaMatches.take(18)) { item ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(item.bgHex))
+                                            .border(1.dp, Color(item.accentHex).copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                onKeyFeedback(KeyAudioKind.SPACE)
+                                                onCommitMedia(item)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(text = item.emoji, fontSize = 17.sp)
+                                            Text(
+                                                text = item.caption,
+                                                color = Color(item.accentHex),
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (searchMatches.isEmpty()) {
                         Text(
                             text = "No matching emojis for \"$emojiSearch\"",
                             color = theme.toolbarMuted,
@@ -1181,8 +1245,25 @@ fun TypeCraftKeyboardView(
                     }
                     val emojiCatalog = EmojiCatalog.all
                     val emojiTabs = EmojiCatalog.tabs
-                    val quickSearchTags = remember {
-                        listOf("love", "laugh", "india", "fire", "party", "sad", "food", "ok")
+                    val mediaKind = if (selectedMediaMode == "GIF") MediaKind.GIF else MediaKind.STICKER
+                    val isMediaTab = selectedMediaMode == "GIF" || selectedMediaMode == "Stickers"
+                    val allMediaItems = remember(settings.customMediaSerialized, selectedMediaMode) {
+                        if (isMediaTab) {
+                            MediaCatalog.allWithCustom(settings.customMediaSerialized, mediaKind)
+                        } else {
+                            emptyList()
+                        }
+                    }
+                    val visibleMediaItems = remember(allMediaItems, emojiSearch, settings.recentMediaIds) {
+                        if (emojiSearch.trim().lowercase() == "recent") {
+                            MediaCatalog.recentItems(allMediaItems, settings.recentMediaIds)
+                        } else {
+                            MediaCatalog.search(allMediaItems, emojiSearch)
+                        }
+                    }
+                    val quickSearchTags = remember(isMediaTab) {
+                        if (isMediaTab) listOf("recent") + MediaCatalog.quickTags
+                        else listOf("love", "laugh", "india", "fire", "party", "sad", "food", "ok")
                     }
                     val visibleItems = remember(selectedEmojiCat, emojiSearch, recentList) {
                         val q = emojiSearch.trim().lowercase()
@@ -1206,9 +1287,62 @@ fun TypeCraftKeyboardView(
                             .fillMaxWidth()
                             .height(emojiDeckHeight)
                             .padding(horizontal = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        // Top search bar + quick tags
+                        // Top mode switcher: Emoji | GIF | Stickers + Add button
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            listOf("Emoji", "GIF", "Stickers").forEach { modeLabel ->
+                                val active = selectedMediaMode == modeLabel
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(if (active) theme.accentFace else theme.keyFace)
+                                        .border(
+                                            1.dp,
+                                            if (active) theme.accentFace else theme.keyBorder,
+                                            RoundedCornerShape(7.dp),
+                                        )
+                                        .clickable {
+                                            selectedMediaMode = modeLabel
+                                            emojiSearch = ""
+                                        }
+                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = modeLabel,
+                                        color = if (active) theme.accentText else theme.keyText,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            if (isMediaTab) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(theme.modifierFace)
+                                        .border(1.dp, theme.keyBorder, RoundedCornerShape(7.dp))
+                                        .clickable { onOpenAppSettings() }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "+ Add",
+                                        color = theme.modifierText,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+
+                        // Search bar + quick tags
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1224,18 +1358,24 @@ fun TypeCraftKeyboardView(
                                         emojiSearchActive = true
                                         onLayerChange(KeyboardLayer.ALPHABET)
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Search,
-                                    contentDescription = "Search emojis",
+                                    contentDescription = "Search media",
                                     tint = theme.toolbarMuted,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
-                                    text = emojiSearch.ifEmpty { "Search emojis..." },
+                                    text = emojiSearch.ifEmpty {
+                                        when (selectedMediaMode) {
+                                            "GIF" -> "Search GIFs..."
+                                            "Stickers" -> "Search stickers..."
+                                            else -> "Search emojis..."
+                                        }
+                                    },
                                     color = if (emojiSearch.isNotEmpty()) theme.keyText else theme.toolbarMuted,
                                     fontSize = 12.sp,
                                     maxLines = 1,
@@ -1265,7 +1405,7 @@ fun TypeCraftKeyboardView(
                                             .background(if (active) theme.accentFace else theme.keyFace)
                                             .border(1.dp, if (active) theme.accentFace else theme.keyBorder, RoundedCornerShape(6.dp))
                                             .clickable { emojiSearch = if (active) "" else tag }
-                                            .padding(horizontal = 7.dp, vertical = 5.dp),
+                                            .padding(horizontal = 7.dp, vertical = 4.dp),
                                     ) {
                                         Text(
                                             text = tag,
@@ -1278,42 +1418,107 @@ fun TypeCraftKeyboardView(
                             }
                         }
 
-                        // Full scrollable emoji palette filling primary keyboard area
+                        // Full scrollable Emoji / GIF / Sticker palette filling primary keyboard area
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
                         ) {
                             item {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    visibleItems.forEach { sym ->
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(theme.keyFace)
-                                                .border(1.dp, theme.keyBorder, RoundedCornerShape(8.dp))
-                                                .clickable {
-                                                    onKeyFeedback(KeyAudioKind.LETTER)
-                                                    onCommitText(sym)
-                                                    if (selectedEmojiCat != "Kaomoji") {
-                                                        onRecordRecentEmoji(sym)
+                                if (isMediaTab) {
+                                    if (visibleMediaItems.isEmpty()) {
+                                        Text(
+                                            text = "No matching $selectedMediaMode found. Tap + Add to import your own.",
+                                            color = theme.toolbarMuted,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.padding(12.dp),
+                                        )
+                                    } else {
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            visibleMediaItems.forEach { item ->
+                                                val cardBg = Color(item.bgHex)
+                                                val cardAccent = Color(item.accentHex)
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(if (item.kind == MediaKind.GIF) 104.dp else 76.dp)
+                                                        .height(62.dp)
+                                                        .clip(RoundedCornerShape(if (item.kind == MediaKind.GIF) 10.dp else 14.dp))
+                                                        .background(cardBg)
+                                                        .border(
+                                                            width = if (item.kind == MediaKind.GIF) 1.dp else 2.dp,
+                                                            color = if (item.kind == MediaKind.GIF) cardAccent.copy(alpha = 0.45f) else Color.White,
+                                                            shape = RoundedCornerShape(if (item.kind == MediaKind.GIF) 10.dp else 14.dp),
+                                                        )
+                                                        .clickable {
+                                                            onKeyFeedback(KeyAudioKind.SPACE)
+                                                            onCommitMedia(item)
+                                                        }
+                                                        .padding(6.dp),
+                                                ) {
+                                                    if (item.kind == MediaKind.GIF) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.TopStart)
+                                                                .clip(RoundedCornerShape(4.dp))
+                                                                .background(Color(0xAA000000))
+                                                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                                                        ) {
+                                                            Text("GIF", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                                        }
+                                                    }
+                                                    Column(
+                                                        modifier = Modifier.align(Alignment.Center),
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                    ) {
+                                                        Text(text = item.emoji, fontSize = 22.sp)
+                                                        Text(
+                                                            text = item.caption,
+                                                            color = cardAccent,
+                                                            fontSize = 9.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
                                                     }
                                                 }
-                                                .padding(
-                                                    horizontal = if (selectedEmojiCat == "Kaomoji") 10.dp else 9.dp,
-                                                    vertical = 8.dp,
-                                                ),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = sym,
-                                                color = theme.keyText,
-                                                fontSize = if (selectedEmojiCat == "Kaomoji") 12.sp else 20.sp,
-                                            )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        visibleItems.forEach { sym ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(theme.keyFace)
+                                                    .border(1.dp, theme.keyBorder, RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        onKeyFeedback(KeyAudioKind.LETTER)
+                                                        onCommitText(sym)
+                                                        if (selectedEmojiCat != "Kaomoji") {
+                                                            onRecordRecentEmoji(sym)
+                                                        }
+                                                    }
+                                                    .padding(
+                                                        horizontal = if (selectedEmojiCat == "Kaomoji") 10.dp else 9.dp,
+                                                        vertical = 8.dp,
+                                                    ),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = sym,
+                                                    color = theme.keyText,
+                                                    fontSize = if (selectedEmojiCat == "Kaomoji") 12.sp else 20.sp,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1884,14 +2089,15 @@ fun TypeCraftKeyboardView(
                             } else null,
                         )
 
+                        val commaQuickAccess = settings.commaLongPressEnabled && settings.settingsLongPressKey == "comma"
                         MechanicalKeycap(
                             label = ",",
                             theme = theme,
                             keyHeight = keyHeight,
                             variant = KeyVariant.MODIFIER,
                             showPopup = settings.showKeyPopup,
-                            showAltHints = settings.settingsLongPressKey == "comma",
-                            altHintOverride = if (settings.settingsLongPressKey == "comma") "⚙" else null,
+                            showAltHints = commaQuickAccess,
+                            altHintOverride = if (commaQuickAccess) "⚙" else null,
                             resetToken = uiResetToken,
                             longPressDelayMs = settings.longPressDelayMs.toLong(),
                             modifier = Modifier.weight(1f),
@@ -1899,7 +2105,7 @@ fun TypeCraftKeyboardView(
                             onTrigger = {
                                 onCommitText(if (settings.autoSpaceAfterPunctuation) ", " else ",")
                             },
-                            onCustomLongPress = if (settings.settingsLongPressKey == "comma") {
+                            onCustomLongPress = if (commaQuickAccess) {
                                 toggleSettingsDrawer
                             } else null,
                         )

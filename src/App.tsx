@@ -44,6 +44,7 @@ import {
 } from './engine/dynamicTheme';
 import { ClipboardItem, KeyboardSettingsState } from './components/KeyboardPanels';
 import { TypeCraftKeyboard } from './components/TypeCraftKeyboard';
+import { MediaItem, isSafeMediaUrl } from './data/mediaLibrary';
 import { ThemeStudio } from './components/ThemeStudio';
 import { SetupWizardPreview } from './components/SetupWizardPreview';
 import { SourceCodeExplorer } from './components/SourceCodeExplorer';
@@ -58,6 +59,8 @@ const PERSONAL_DICT_STORAGE_KEY = 'typecraft_personal_dict_v1';
 const WORD_FREQ_STORAGE_KEY = 'typecraft_word_freq_v1';
 const SETTINGS_STORAGE_KEY = 'typecraft_settings_v3';
 const RECENT_EMOJIS_STORAGE_KEY = 'typecraft_recent_emojis_v1';
+const CUSTOM_MEDIA_STORAGE_KEY = 'typecraft_custom_media_v1';
+const RECENT_MEDIA_STORAGE_KEY = 'typecraft_recent_media_v1';
 const SHORTCUTS_STORAGE_KEY = 'typecraft_shortcuts_v1';
 const DEVELOPER_UPI_ID = 'vr.vishalrana33@okaxis';
 const DEVELOPER_UPI_URI =
@@ -90,6 +93,7 @@ const DEFAULT_SETTINGS: KeyboardSettingsState = {
   inlineCalculatorEnabled: true,
   textShortcutsEnabled: true,
   reduceMotionEnabled: false,
+  commaLongPressEnabled: true,
   settingsLongPressKey: 'comma',
   spaceLongPressAction: 'voice',
   spellCheckEnabled: true,
@@ -158,6 +162,30 @@ export default function App() {
     }
   });
 
+  const [customMedia, setCustomMedia] = useState<MediaItem[]>(() => {
+    try {
+      const raw = localStorage.getItem(CUSTOM_MEDIA_STORAGE_KEY);
+      const parsed = raw ? (JSON.parse(raw) as MediaItem[]) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter((m) => m && m.id && m.title && (!m.url || isSafeMediaUrl(m.url)))
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  const [recentMedia, setRecentMedia] = useState<MediaItem[]>(() => {
+    try {
+      const raw = localStorage.getItem(RECENT_MEDIA_STORAGE_KEY);
+      const parsed = raw ? (JSON.parse(raw) as MediaItem[]) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter((m) => m && m.id && m.title && (!m.url || isSafeMediaUrl(m.url)))
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  const [attachedMedia, setAttachedMedia] = useState<MediaItem[]>([]);
+
   const [textShortcuts, setTextShortcuts] = useState<TextShortcut[]>(() => {
     try {
       const raw = localStorage.getItem(SHORTCUTS_STORAGE_KEY);
@@ -224,6 +252,22 @@ export default function App() {
       // ignore quota errors
     }
   }, [recentEmojis]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_MEDIA_STORAGE_KEY, JSON.stringify(customMedia));
+    } catch {
+      // ignore quota errors
+    }
+  }, [customMedia]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(RECENT_MEDIA_STORAGE_KEY, JSON.stringify(recentMedia));
+    } catch {
+      // ignore quota errors
+    }
+  }, [recentMedia]);
 
   useEffect(() => {
     try {
@@ -443,6 +487,31 @@ export default function App() {
   const handleRecordRecentEmoji = useCallback((emoji: string) => {
     setRecentEmojis((prev) => [emoji, ...prev.filter((e) => e !== emoji)].slice(0, 24));
   }, []);
+
+  const handlePickMedia = useCallback(
+    (item: MediaItem) => {
+      setAttachedMedia((prev) => [...prev, { ...item, id: `${item.id}_${Date.now()}` }].slice(-8));
+      setRecentMedia((prev) => [item, ...prev.filter((m) => m.id !== item.id)].slice(0, 24));
+      showToast(`Added ${item.type === 'gif' ? 'GIF' : 'sticker'}: ${item.title}`);
+    },
+    [showToast],
+  );
+
+  const handleAddCustomMedia = useCallback(
+    (item: MediaItem) => {
+      setCustomMedia((prev) => [item, ...prev.filter((m) => m.id !== item.id)].slice(0, 30));
+      showToast(`Saved custom ${item.type === 'gif' ? 'GIF' : 'sticker'}: ${item.title}`);
+    },
+    [showToast],
+  );
+
+  const handleDeleteCustomMedia = useCallback(
+    (id: string) => {
+      setCustomMedia((prev) => prev.filter((m) => m.id !== id));
+      showToast('Removed custom item');
+    },
+    [showToast],
+  );
 
   const handleLearnWord = useCallback(
     (rawWord: string) => {
@@ -1126,6 +1195,55 @@ export default function App() {
                   style={{ fontFamily: 'var(--font-display)' }}
                 />
 
+                {attachedMedia.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-[#403A30]/12 pt-2.5">
+                    {attachedMedia.map((item) => {
+                      const hasSafeImg = isSafeMediaUrl(item.previewUrl ?? item.url);
+                      return (
+                        <div
+                          key={item.id}
+                          className="relative flex items-center gap-2 rounded-xl border px-2.5 py-1.5 shadow-xs"
+                          style={{
+                            backgroundColor: item.bg ?? '#FFFFFF',
+                            borderColor: item.accent ? `${item.accent}44` : 'rgba(23,23,23,0.14)',
+                          }}
+                        >
+                          {hasSafeImg ? (
+                            <img
+                              src={item.previewUrl ?? item.url}
+                              alt={item.title}
+                              className="h-11 w-11 rounded-lg object-cover"
+                            />
+                          ) : (
+                            <span className="text-2xl leading-none">{item.emoji ?? '🎞️'}</span>
+                          )}
+                          <div className="min-w-0 pr-3">
+                            <div
+                              className="truncate text-[11px] font-bold"
+                              style={{ color: item.accent ?? '#171717' }}
+                            >
+                              {item.caption ?? item.title}
+                            </div>
+                            <div className="text-[9px] font-semibold uppercase tracking-wide text-[#57534E]">
+                              {item.type}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAttachedMedia((prev) => prev.filter((m) => m.id !== item.id))
+                            }
+                            aria-label={`Remove attached ${item.title}`}
+                            className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black cursor-pointer"
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {toastMessage && (
                   <div
                     role="status"
@@ -1184,6 +1302,11 @@ export default function App() {
                   smartReplies={smartReplies}
                   recentEmojis={recentEmojis}
                   onRecordRecentEmoji={handleRecordRecentEmoji}
+                  onPickMedia={handlePickMedia}
+                  customMedia={customMedia}
+                  recentMedia={recentMedia}
+                  onAddCustomMedia={handleAddCustomMedia}
+                  onDeleteCustomMedia={handleDeleteCustomMedia}
                   textShortcuts={textShortcuts}
                   onCommitText={handleCommitText}
                   onReplaceActiveWord={handleReplaceActiveWord}
@@ -1340,6 +1463,7 @@ export default function App() {
                   <ToggleRow label="AI Writing Assist &amp; Translate" checked={settings.aiWritingAssistEnabled} onToggle={() => updateSetting('aiWritingAssistEnabled', !settings.aiWritingAssistEnabled)} />
                   <ToggleRow label="Smart Replies (SwiftKey Style)" checked={settings.smartWritingEnabled} onToggle={() => updateSetting('smartWritingEnabled', !settings.smartWritingEnabled)} />
                   <ToggleRow label="Emoji Keyword Suggestions" checked={settings.emojiSuggestionsEnabled} onToggle={() => updateSetting('emojiSuggestionsEnabled', !settings.emojiSuggestionsEnabled)} />
+                  <ToggleRow label="Comma Long-Press Quick Access" checked={settings.commaLongPressEnabled} onToggle={() => updateSetting('commaLongPressEnabled', !settings.commaLongPressEnabled)} />
                   <ToggleRow label="Inline Math Calculator (12+8=)" checked={settings.inlineCalculatorEnabled} onToggle={() => updateSetting('inlineCalculatorEnabled', !settings.inlineCalculatorEnabled)} />
                   <ToggleRow label="Expandable Text Shortcuts" checked={settings.textShortcutsEnabled} onToggle={() => updateSetting('textShortcutsEnabled', !settings.textShortcutsEnabled)} />
                   <ToggleRow label="Live Spell Check" checked={settings.spellCheckEnabled} onToggle={() => updateSetting('spellCheckEnabled', !settings.spellCheckEnabled)} />
